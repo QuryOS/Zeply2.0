@@ -8,7 +8,7 @@ async function mdLoad() { const d = (await KV.get("md")) || {}; MD.mine = d.mine
 const mdSave = () => KV.set("md", { mine: MD.mine, from: MD.from });
 
 /* lo que se envia a los contactos: una cancion es solo su ficha y la clave; el archivo cifrado vive en el servidor */
-const mdPayload = (x) => (x.kind === "song" && x.hub ? { k: "pitem", kind: "song", id: x.id, ts: x.ts, mime: x.mime, name: x.name, text: x.text, dur: x.dur, n: x.n, size: x.size, mk: x.mk, hub: 1 } : pfPayload(x));
+const mdPayload = (x) => (x.kind === "song" && x.hub ? { k: "pitem", kind: "song", id: x.id, ts: x.ts, mime: x.mime, name: x.name, text: x.text, dur: x.dur, n: x.n, size: x.size, mk: x.mk, hub: 1, cover: x.cover || "", gn: x.gn || "" } : pfPayload(x));
 async function mdAddSong(o) {
   if (MD.mine.filter((x) => x.kind === "song").length >= MD_MAX.song) { toast("Máximo " + MD_MAX.song + " canciones. Borra alguna."); return false; }
   const id = o.id || rid(), raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -16,13 +16,13 @@ async function mdAddSong(o) {
   const blob = new Uint8Array(12 + ct.length); blob.set(iv); blob.set(ct, 12);
   const b64 = toB64(blob), n = Math.ceil(b64.length / 600000); if (n > 16) { toast("La canción es muy pesada."); return false; }
   await KV.set("mdu:" + id, b64); await KV.set("mdd:" + id, { mime: o.mime, blob: new Blob([o.bytes], { type: o.mime }) });
-  MD.mine.push({ id, ts: Date.now(), kind: "song", hub: 1, mime: o.mime, name: clean(o.name, 60) || "Canción", text: clean(o.text, 60), dur: Math.round(o.dur || 0), size: o.bytes.length, n, mk: toB64(raw), up: false, sent: false });
+  MD.mine.push({ id, ts: Date.now(), kind: "song", hub: 1, mime: o.mime, name: clean(o.name, 60) || "Canción", text: clean(o.text, 60), dur: Math.round(o.dur || 0), size: o.bytes.length, n, mk: toB64(raw), up: false, sent: false, cover: o.cover || "", gn: MD_GENRES.includes(o.gn) ? o.gn : "" });
   mdSave(); mdReconcileSoon(); return true;
 }
 async function mdUpload(x) {
   const enc = await KV.get("mdu:" + x.id); if (!enc) return false;
   for (let i = 0; i < x.n; i++) {
-    const r = await hubReq({ t: "bput", id: x.id, i, n: x.n, d: enc.slice(i * 600000, (i + 1) * 600000), meta: i === 0 ? { mime: x.mime, name: x.name, text: x.text, dur: x.dur } : undefined, to: 45000 });
+    const r = await hubReq({ t: "bput", id: x.id, i, n: x.n, d: enc.slice(i * 600000, (i + 1) * 600000), meta: i === 0 ? { mime: x.mime, name: x.name, text: x.text, dur: x.dur, cover: x.cover || "", gn: x.gn || "" } : undefined, to: 45000 });
     if (!Array.isArray(r) || r[0] !== 1) return false; x.pct = Math.round(((i + 1) / x.n) * 100); MDV.refresh && MDV.refresh();
   }
   x.up = true; await KV.set("mdu:" + x.id, null); mdSave(); return true;
@@ -62,7 +62,7 @@ function mdHandle(env, p) {
   if (song && p.hub) {
     if (typeof p.id !== "string" || p.id.length > 40 || !MD_AUDIO.includes(p.mime) || typeof p.mk !== "string" || p.mk.length !== 44 || !(p.n >= 1 && p.n <= 16)) return;
     const a = (MD.from[u] = MD.from[u] || []); if (a.some((x) => x.id === p.id)) return;
-    a.push({ id: p.id, ts: Math.min(+p.ts || Date.now(), Date.now()), kind: "song", hub: 1, mime: p.mime, name: clean(p.name, 60), text: clean(p.text, 60), dur: Math.min(+p.dur || 0, 1800), n: p.n | 0, size: +p.size || 0, mk: p.mk });
+    a.push({ id: p.id, ts: Math.min(+p.ts || Date.now(), Date.now()), kind: "song", hub: 1, mime: p.mime, name: clean(p.name, 60), text: clean(p.text, 60), dur: Math.min(+p.dur || 0, 1800), n: p.n | 0, size: +p.size || 0, mk: p.mk, cover: typeof p.cover === "string" && p.cover.length <= 40000 && /^[A-Za-z0-9+\/=]*$/.test(p.cover) ? p.cover : "", gn: MD_GENRES.includes(p.gn) ? p.gn : "" });
     if (a.filter((x) => x.kind === "song").length > MD_RECV.song) MD.from[u] = a.filter((x, i) => !(x.kind === "song" && i === a.findIndex((y) => y.kind === "song")));
     mdSave(); MDV.refresh && MDV.refresh(); return;
   }
@@ -147,21 +147,25 @@ function nowPlaying() {
   const cv = h("div", { class: "np-cv" }), t = h("b", { class: "np-t" }), s = h("span", { class: "np-s" });
   const rng = h("input", { type: "range", min: 0, max: 1000, value: 0, class: "np-r", "aria-label": "Posición" }), cur = h("span", null, "0:00"), tot = h("span", null, "0:00");
   const pp = h("button", { class: "np-pp", type: "button", "aria-label": "Reproducir" }), pv = h("button", { class: "np-b", type: "button", "aria-label": "Anterior", onclick: () => mpStep(-1) }, icon("skipb")), nx = h("button", { class: "np-b", type: "button", "aria-label": "Siguiente", onclick: () => mpStep(1) }, icon("skipf"));
+  const hb = h("button", { class: "np-b np-like", type: "button", "aria-label": "Me gusta" }), hn = h("small");
+  hb.onclick = () => { if (!MP.it || !S.hubOk) return; mdLike(MP.it, !MP.it.liked); paintLike(); };
+  const paintLike = () => { hb.classList.toggle("on", !!(MP.it && MP.it.liked)); hb.replaceChildren(ico("heart"), hn); hn.textContent = MP.it && MP.it.lk ? MP.it.lk : ""; };
   let drag = false; rng.oninput = () => { drag = true; if (MP.a && MP.a.duration) cur.textContent = mdFmt(rng.value / 1000 * MP.a.duration); }; rng.onchange = () => { if (MP.a && MP.a.duration) MP.a.currentTime = rng.value / 1000 * MP.a.duration; drag = false; };
   pp.onclick = () => { if (MP.a) { if (MP.a.paused) MP.a.play().catch(() => {}); else MP.a.pause(); mpEmit(); } };
   let lastKey = "";
   const sync = () => {
     if (!MP.it) return closeOverlay();
-    if (lastKey !== MP.key) { lastKey = MP.key; cv.replaceChildren(mdCover(MP.it, "md-cv big")); t.textContent = MP.it.name || "Canción"; s.textContent = [MP.it.text, mdWho(MP.it)].filter(Boolean).join(" · "); }
+    if (lastKey !== MP.key) { lastKey = MP.key; cv.replaceChildren(mdCover2(MP.it, "md-cv big")); paintLike(); if (MP.it.lk === undefined) { const it0 = MP.it; hubReq({ t: "mstat", items: [[it0.uid, it0.id]] }).then((r) => { if (Array.isArray(r) && r[0]) { it0.lk = r[0].lk; it0.liked = !!r[0].me; } else it0.lk = 0; if (MP.it === it0) paintLike(); }); } t.textContent = MP.it.name || "Canción"; s.textContent = [MP.it.text, mdWho(MP.it)].filter(Boolean).join(" · "); }
     pp.replaceChildren(icon(mpOn() ? "pause" : "play")); pp.setAttribute("aria-label", mpOn() ? "Pausar" : "Reproducir"); pp.classList.toggle("load", MP.loading);
     const d = MP.a && isFinite(MP.a.duration) ? MP.a.duration : MP.it.dur || 0; tot.textContent = mdFmt(d); if (!drag) { cur.textContent = mdFmt(MP.a ? MP.a.currentTime : 0); rng.value = d && MP.a ? MP.a.currentTime / d * 1000 : 0; }
   };
   const ov = h("div", { class: "sk-ed md-np" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("down")), h("span", { class: "stc-n" }, "Reproduciendo")),
-    h("div", { class: "np-body" }, cv, h("div", { class: "np-info" }, t, s), h("div", { class: "np-seek" }, rng, h("div", { class: "np-tm" }, cur, tot)), h("div", { class: "np-ctl" }, pv, pp, nx)));
+    h("div", { class: "np-body" }, cv, h("div", { class: "np-info" }, t, s), h("div", { class: "np-seek" }, rng, h("div", { class: "np-tm" }, cur, tot)), h("div", { class: "np-ctl" }, pv, pp, nx, hb)));
   MPS.add(sync); openOverlay(ov, () => MPS.delete(sync)); sync();
 }
 
-function mediaView(kind) {
+function mediaView(kind) { return kind === "song" ? musicHome() : mediaViewClassic(kind); }
+function mediaViewClassic(kind) {
   const song = kind === "song", tabs = [["c", "Contactos"], ["p", "Público"], ["m", song ? "Mi música" : "Mis videos"]];
   let tab = "c", pub = null, busy = false, pubErr = false;
   const list = h("div", { class: "md-list" + (song ? "" : " yt") });
@@ -206,7 +210,7 @@ function mediaView(kind) {
   }
   async function loadPub() { busy = true; paint(); const l = await hubReq({ t: "mfeed", kind }); busy = false; pubErr = !Array.isArray(l); pub = Array.isArray(l) ? l.map((x) => (kind === "song" ? Object.assign({ hub: 1 }, x) : x)) : []; if (tab === "p") paint(); }
   MDV.refresh = () => { if (ov.isConnected && tab !== "p") paint(); };
-  MPS.add(sync); openOverlay(ov, () => { MDV.refresh = null; MPS.delete(sync); mdStop(); }); paint();
+  MPS.add(sync); openOverlay(ov, () => { MDV.refresh = null; MPS.delete(sync); if (!song) mdStop(); }); paint();
 }
 
 /* pagina de reproduccion de video estilo YouTube: video arriba, datos y lista de siguientes debajo */
@@ -240,7 +244,9 @@ function mdPickSong() {
   inp.click();
 }
 function mdSongForm(file, mime) {
-  let busy = false;
+  let busy = false, cover = "", gn = "";
+  const cvBtn = h("button", { class: "song-cv", type: "button", "aria-label": "Elegir portada", onclick: () => { const i2 = h("input", { type: "file", accept: "image/*", style: "display:none" }); document.body.append(i2); i2.onchange = async () => { const f = i2.files[0]; i2.remove(); if (!f) return; try { const r = await resizeImage(f, 300, 0.72, true); cover = r.dataUrl.split(",")[1]; cvBtn.replaceChildren(h("img", { alt: "", src: r.dataUrl })); } catch (e) { toast("No se pudo abrir la foto."); } }; i2.click(); } }, ico("image"));
+  const chips = h("div", { class: "song-gn" }, MD_GENRES.map((g) => h("button", { type: "button", class: "chip", onclick: (e) => { gn = gn === g ? "" : g; chips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.textContent === gn)); } }, g)));
   const tIn = h("input", { id: "song-title", type: "text", maxlength: 60, placeholder: "Título", "aria-label": "Título", value: clean(file.name.replace(/\.[^.]+$/, ""), 60) }), aIn = h("input", { id: "song-artist", type: "text", maxlength: 60, placeholder: "Artista (opcional)", "aria-label": "Artista" });
   const busyL = h("div", { class: "song-busy", hidden: true }, h("div", { class: "song-bx" }, ico("music"), h("b", null, "Preparando canción…")));
   const ok = h("button", { class: "stc-save", type: "button", onclick: async () => {
@@ -248,11 +254,11 @@ function mdSongForm(file, mime) {
     try {
       const dur = await new Promise((res) => { const u = URL.createObjectURL(file), a = new Audio(u); a.onloadedmetadata = () => { URL.revokeObjectURL(u); res(a.duration); }; a.onerror = () => { URL.revokeObjectURL(u); res(0); }; });
       if (!isFinite(dur) || dur <= 0) throw new Error("illegible");
-      S.ov.lock = false; const done = await mdAddSong({ bytes: new Uint8Array(await file.arrayBuffer()), mime, name: tIn.value, text: aIn.value, dur }); closeOverlay();
+      S.ov.lock = false; const done = await mdAddSong({ bytes: new Uint8Array(await file.arrayBuffer()), mime, name: tIn.value, text: aIn.value, dur, cover, gn }); closeOverlay();
       if (done) { toast("Canción añadida."); MDV.refresh && MDV.refresh(); }
     } catch (e) { busy = false; if (S.ov) S.ov.lock = false; busyL.hidden = true; toast("No se pudo leer esa canción."); }
   } }, "Subir");
-  openOverlay(h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: () => { if (!busy) closeOverlay(); } }, icon("close")), h("span", { class: "stc-n" }, "Nueva canción")), h("div", { class: "sk-body pk" }, h("div", { class: "song-n" }, ico("music"), h("b", null, clean(file.name, 60))), tIn, aIn, ok), busyL));
+  openOverlay(h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: () => { if (!busy) closeOverlay(); } }, icon("close")), h("span", { class: "stc-n" }, "Nueva canción")), h("div", { class: "sk-body pk" }, h("div", { class: "song-n" }, cvBtn, h("b", null, clean(file.name, 60))), tIn, aIn, chips, ok), busyL));
 }
 function mdPickVideo() {
   const inp = h("input", { type: "file", accept: "video/*", style: "display:none" }); document.body.append(inp);
