@@ -57,24 +57,33 @@ function musicHome() {
   MPS.add(sync); openOverlay(ov, () => { MDV.refresh = null; MPS.delete(sync); }); paint();
 }
 
-/* burbuja con disco giratorio que acompana por toda la app: toque abre el reproductor, mantener presionado la mueve */
+/* disco de vinilo flotante: toque abre una barrita junto al disco (cambiar cancion), mantener presionado lo mueve */
 (function () {
-  const cv = h("div", { class: "g-cv" }), x = h("button", { class: "g-x", type: "button", "aria-label": "Cerrar reproductor", onclick: (e) => { e.stopPropagation(); mdStop(); } }, ico("close"));
-  const disc = h("div", { class: "g-disc" }, cv, h("i", { class: "g-hole" }));
-  const el = h("div", { class: "g-mini", hidden: true }, disc, x); document.body.append(el);
-  let last = "", pos = null; try { pos = JSON.parse(localStorage.getItem("zp-disc") || "null"); } catch (e) {}
-  const place = () => { const w = el.offsetWidth || 66, hh = el.offsetHeight || 66; if (pos) { el.style.left = Math.max(4, Math.min(innerWidth - w - 4, pos.x)) + "px"; el.style.top = Math.max(40, Math.min(innerHeight - hh - 4, pos.y)) + "px"; el.style.right = el.style.bottom = "auto"; } };
+  const cv = h("div", { class: "g-cv" }), disc = h("div", { class: "g-disc" }, h("div", { class: "g-lb" }, cv), h("i", { class: "g-hole" }), h("i", { class: "g-sheen" }));
+  const ttl = h("b"), sub = h("span"), bar = h("i", { class: "g-bar" }), fill = h("u"); bar.append(fill);
+  const pp = h("button", { class: "g-b", type: "button", "aria-label": "Reproducir o pausar", onclick: (e) => { e.stopPropagation(); keep(); if (MP.a) { if (MP.a.paused) MP.a.play().catch(() => {}); else MP.a.pause(); mpEmit(); } } });
+  const pv = h("button", { class: "g-b", type: "button", "aria-label": "Anterior", onclick: (e) => { e.stopPropagation(); keep(); mpStep(-1); } }, ico("skipb")), nx = h("button", { class: "g-b", type: "button", "aria-label": "Siguiente", onclick: (e) => { e.stopPropagation(); keep(); mpStep(1); } }, ico("skipf"));
+  const cl = h("button", { class: "g-b g-c", type: "button", "aria-label": "Quitar música", onclick: (e) => { e.stopPropagation(); sheet([{ label: "Detener y quitar la música", danger: true, confirm: true, fn: () => mdStop() }]); } }, ico("close"));
+  const info = h("button", { class: "g-info", type: "button", "aria-label": "Abrir reproductor", onclick: (e) => { e.stopPropagation(); open(false); nowPlaying(); } }, ttl, sub);
+  const pane = h("div", { class: "g-pane" }, info, h("div", { class: "g-btns" }, pv, pp, nx, cl), bar);
+  const el = h("div", { class: "g-mini", hidden: true }, pane, disc); document.body.append(el);
+  let last = "", pos = null, isOpen = false, idle = 0; try { pos = JSON.parse(localStorage.getItem("zp-disc") || "null"); } catch (e) {}
+  const keep = () => { clearTimeout(idle); idle = setTimeout(() => open(false), 6000); };
+  const open = (v) => { isOpen = v; el.classList.toggle("open", v); clearTimeout(idle); if (v) keep(); place(); };
+  const place = () => { const w = 66, hh = 66; let x, y; const r = el.getBoundingClientRect(); if (pos) { x = pos.x; y = pos.y; } else { x = innerWidth - w - 12; y = innerHeight - hh - 92; }
+    x = Math.max(4, Math.min(innerWidth - w - 4, x)); y = Math.max(40, Math.min(innerHeight - hh - 4, y)); el.style.left = x + "px"; el.style.top = y + "px"; el.style.right = el.style.bottom = "auto"; const lf = x > innerWidth / 2 - 20; el.classList.toggle("lft", lf); el.style.setProperty("--pw", Math.max(150, Math.min(268, (lf ? x + 33 : innerWidth - x - 33) - 8)) + "px"); };
   let t = 0, drag = false, sx = 0, sy = 0, ox = 0, oy = 0, down = false;
-  el.addEventListener("pointerdown", (e) => { if (e.target.closest(".g-x")) return; down = true; drag = false; sx = e.clientX; sy = e.clientY; const r = el.getBoundingClientRect(); ox = r.left; oy = r.top; clearTimeout(t); t = setTimeout(() => { drag = true; el.classList.add("drag"); try { navigator.vibrate && navigator.vibrate(18); } catch (_) {} try { el.setPointerCapture(e.pointerId); } catch (_) {} }, 380); });
-  el.addEventListener("pointermove", (e) => { if (!down) return; if (!drag) { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 10) clearTimeout(t); return; } pos = { x: ox + e.clientX - sx, y: oy + e.clientY - sy }; place(); });
-  const end = () => { clearTimeout(t); if (drag) { el.classList.remove("drag"); try { localStorage.setItem("zp-disc", JSON.stringify(pos)); } catch (_) {} setTimeout(() => (drag = false), 0); } down = false; };
-  el.addEventListener("pointerup", (e) => { const was = drag, moved = Math.hypot(e.clientX - sx, e.clientY - sy) > 10; end(); if (!was && !moved && !e.target.closest(".g-x")) nowPlaying(); });
-  el.addEventListener("pointercancel", end); el.addEventListener("contextmenu", (e) => e.preventDefault());
+  disc.addEventListener("pointerdown", (e) => { down = true; drag = false; sx = e.clientX; sy = e.clientY; const r = el.getBoundingClientRect(); ox = r.left; oy = r.top; clearTimeout(t); t = setTimeout(() => { drag = true; el.classList.add("drag"); try { navigator.vibrate && navigator.vibrate(18); } catch (_) {} try { disc.setPointerCapture(e.pointerId); } catch (_) {} }, 380); });
+  disc.addEventListener("pointermove", (e) => { if (!down) return; if (!drag) { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 10) clearTimeout(t); return; } pos = { x: ox + e.clientX - sx, y: oy + e.clientY - sy }; place(); });
+  const end = () => { clearTimeout(t); if (drag) { el.classList.remove("drag"); try { localStorage.setItem("zp-disc", JSON.stringify(pos)); } catch (_) {} } down = false; };
+  disc.addEventListener("pointerup", (e) => { const was = drag, moved = Math.hypot(e.clientX - sx, e.clientY - sy) > 10; end(); if (!was && !moved) open(!isOpen); });
+  disc.addEventListener("pointercancel", end); el.addEventListener("contextmenu", (e) => e.preventDefault());
   addEventListener("resize", place);
   MPS.add(() => {
-    const hide = !MP.key || !!document.querySelector(".md-np, .md-yt"); el.hidden = hide; document.body.classList.toggle("has-mini", !hide); if (hide || !MP.it) return;
-    if (last !== MP.key) { last = MP.key; cv.replaceChildren(mdCover2(MP.it, "md-cv sm")); place(); }
-    disc.classList.toggle("spin", mpOn() && !MP.loading); disc.classList.toggle("ld", !!MP.loading);
+    const hide = !MP.key || !!document.querySelector(".md-np, .md-yt"); el.hidden = hide; document.body.classList.toggle("has-mini", !hide); if (hide || !MP.it) { if (hide && isOpen) open(false); return; }
+    if (last !== MP.key) { last = MP.key; cv.replaceChildren(mdCover2(MP.it, "md-cv sm")); ttl.textContent = MP.it.name || "Canción"; sub.textContent = mdWho(MP.it); place(); }
+    const on = mpOn() && !MP.loading; disc.classList.toggle("spin", on); disc.classList.toggle("ld", !!MP.loading);
+    pp.replaceChildren(ico(on ? "pause" : "play")); const a = MP.a; fill.style.transform = "scaleX(" + (a && a.duration ? Math.min(1, a.currentTime / a.duration) : 0) + ")";
   });
   new MutationObserver(() => mpEmit()).observe(document.body, { childList: true });
 })();
