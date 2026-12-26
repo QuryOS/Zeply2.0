@@ -610,3 +610,26 @@ img, video, canvas { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .arch-row { color: var(--muted); } .arch-row svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .badge.mute { background: var(--muted); } .flags { display: inline-flex; gap: 4px; color: var(--muted); } .flags svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .moved-row { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); } .moved-row svg:last-child { transform: scaleX(-1); }
+
+/* menu de mensajes y reacciones */
+.mmenu { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.5); backdrop-filter: blur(3px); animation: fadein .16s ease both; }
+.mghost { position: fixed; margin: 0; overflow: hidden; pointer-events: none; animation: mlift .22s var(--ease) both; box-shadow: 0 10px 34px rgba(0,0,0,.45); }
+@keyframes mlift { from { transform: scale(1); } to { transform: scale(1.035); } }
+.rxbar { position: fixed; display: flex; gap: 4px; padding: 6px 8px; border-radius: 99px; background: var(--bg); box-shadow: 0 6px 22px rgba(0,0,0,.4); height: 54px; align-items: center; animation: rxbarin .2s var(--ease) both; }
+@keyframes rxbarin { from { opacity: 0; transform: translateY(8px) scale(.9); } to { opacity: 1; transform: none; } }
+.rxpick { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; animation: rxpop .3s var(--ease) both; }
+.rxpick.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.rxpick:active { transform: scale(1.25); }
+@keyframes rxpop { from { opacity: 0; transform: scale(.3) translateY(10px); } 60% { transform: scale(1.18); } to { opacity: 1; transform: none; } }
+.rxi { display: inline-flex; width: 30px; height: 30px; } .rxi svg { width: 100%; height: 100%; }
+.mtop, .mbot { position: fixed; left: 0; right: 0; display: flex; justify-content: center; gap: 14px; padding: 10px 16px; animation: fadein .2s ease both; }
+.mtop { top: 0; padding-top: calc(10px + env(safe-area-inset-top, 0px)); background: linear-gradient(rgba(0,0,0,.55), transparent); }
+.mbot { bottom: 0; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+.mact { width: 50px; height: 50px; border-radius: 50%; background: var(--bg); color: var(--fg); display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.35); font-size: 1.25rem; }
+.mact.danger { color: var(--danger); } .mact:active { transform: scale(.92); }
+.rxrow { display: flex; gap: 4px; flex-wrap: wrap; clear: both; padding-top: 4px; }
+.rxchip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 4px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 10%, var(--bg)); font-size: .78rem; }
+.rxchip.mine { background: color-mix(in srgb, var(--accent) 24%, var(--bg)); } .rxchip .rxi { width: 18px; height: 18px; }
+.pinbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; margin: 0 -8px 6px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: .85rem; color: var(--fg); }
+.pinbar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pinbar .ib.sm { width: 32px; height: 32px; }
+@media (prefers-reduced-motion: reduce) { .mmenu, .mghost, .rxbar, .rxpick, .mtop, .mbot { animation: none !important; } }

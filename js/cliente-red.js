@@ -278,6 +278,7 @@ async function applyPayload(env, c, p) {
   if (p.k === "story" || p.k === "storydel" || p.k === "storyview") { stHandle(env, p); return; }
   if (p.k === "heart") { heartHandle(env, p); return; }
   const cid = env.g ? "g:" + env.g : "u:" + env.from;
+  if (p.k === "react") { if (!env.g || S.groups[env.g]) rxApply(cid, env.from, p); return; }
   if (p.k === "del") { if (env.g && !S.groups[env.g]) return; delRemote(cid, env.from, (Array.isArray(p.ids) ? p.ids : []).filter((x) => typeof x === "string" && x.length < 64).slice(0, 50)); return; }
   if (p.k === "tmpopen") {
     const rc = p.g ? "g:" + p.g : "u:" + env.from; let ch = false;

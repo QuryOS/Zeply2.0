@@ -209,11 +209,12 @@ function paintMsgs(stick) {
   const el = S.ui.msgs; if (!el || S.view !== "chat") return;
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140; el.textContent = ""; let last = "";
   const list = getMsgs(S.param).slice(-300);
+  const pb = pinBar(S.param); if (pb) el.append(pb);
   if (!list.length) el.append(h("div", { class: "day" }, "Escribe el primer mensaje. Todo va cifrado."));
   S.seen = S.seen || {}; const first = !S.seen[S.param], seen = (S.seen[S.param] = S.seen[S.param] || new Set()); let fresh = 0;
   list.forEach((m) => {
     const d = fmtDay(m.ts); if (d !== last) { el.append(h("div", { class: "day" }, d)); last = d; }
-    const bb = bubble(m, S.param); if (m.k !== "sys" && m.k !== "call") { onHold(bb, () => msgMenu(m, S.param)); swipeReply(bb, () => setReply(m, S.param)); bb.dataset.id = m.id; if (m.rp) bb.prepend(quoteEl(m.rp)); } if (!first && !seen.has(m.id)) { bb.classList.add("pop"); fresh++; } seen.add(m.id); el.append(bb);
+    const bb = bubble(m, S.param); if (m.k !== "sys" && m.k !== "call") { onHold(bb, () => msgMenu(m, S.param, bb)); swipeReply(bb, () => setReply(m, S.param)); bb.dataset.id = m.id; if (m.rp) bb.prepend(quoteEl(m.rp)); const rc = rxChips(m); if (rc) bb.append(rc); } if (!first && !seen.has(m.id)) { bb.classList.add("pop"); fresh++; } seen.add(m.id); el.append(bb);
   });
   if (stick) el.scrollTop = el.scrollHeight; else if (near) el.scrollTo({ top: el.scrollHeight, behavior: fresh ? "smooth" : "auto" });
 }

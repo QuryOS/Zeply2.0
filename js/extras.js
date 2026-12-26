@@ -115,17 +115,6 @@ function delRemote(cid, sender, ids) {
   if (!ids.length) return; tombAdd(ids);
   if (removeMsgs(cid, (m) => !m.mine && m.from === sender && ids.includes(m.id))) refreshUI();
 }
-function msgMenu(m, cid) {
-  if (m.k === "sys" || m.k === "call") return;
-  const it = [{ label: "Responder", fn: () => setReply(m, cid) }];
-  if (m.k === "text" && !m.tmp && m.text) it.push({ label: "Copiar", fn: () => copyText(m.text) });
-  if (m.k === "loc") it.push({ label: "Copiar coordenadas", fn: () => copyText(m.lat + ", " + m.lon) });
-  if (m.k === "sticker" && !m.tmp) it.push({ label: "Guardar sticker", fn: () => stkSaveFrom(m) });
-  it.push({ label: "Borrar para mí", danger: true, confirm: true, fn: () => delLocal(cid, [m.id]) });
-  if (m.mine) it.push({ label: "Borrar para todos", danger: true, confirm: true, fn: () => delAll(cid, m.id) });
-  sheet(it);
-}
-
 /* ---------- mensajes temporales ---------- */
 const TMP_KIND = { img: "Foto", voice: "Audio", video: "Video", text: "Mensaje" };
 function tmpBubble(m, cid) {
