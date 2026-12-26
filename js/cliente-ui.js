@@ -188,7 +188,10 @@ function bubble(m, cid) {
   if (!m.mine && cid[0] === "g") b.append(h("div", { class: "who", style: "color:" + colorOf(m.from) }, fullName(S.contacts[m.from])));
   if (m.k === "img") {
     const src = "data:" + (m.mime || "image/jpeg") + ";base64," + m.data;
-    b.append(h("img", { class: "pic", src, alt: "Foto", onclick: () => lightbox(src) })); if (m.text) b.append(h("div", null, m.text));
+    { const im = h("img", { class: "pic", src, alt: "Foto", draggable: false }); let dn = 0, sx = 0, sy = 0, opened = 0; const go = () => { if (Date.now() - opened < 600) return; opened = Date.now(); lightbox(src); };
+      im.addEventListener("pointerdown", (e) => { dn = Date.now(); sx = e.clientX; sy = e.clientY; });
+      im.addEventListener("pointerup", (e) => { if (dn && Date.now() - dn < 450 && Math.hypot(e.clientX - sx, e.clientY - sy) < 10) go(); dn = 0; });
+      im.addEventListener("click", (e) => { e.stopPropagation(); go(); }); b.append(im); } if (m.text) b.append(h("div", null, m.text));
   } else if (m.k === "file") {
     b.append(h("div", { class: "file" }, ico("file"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:600;overflow-wrap:anywhere" }, m.name || "Archivo"), h("div", { class: "hint" }, fmtSize(m.size || 0) + " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); saveFile(m); } }, "Guardar")))));
   } else if (m.k === "video") {

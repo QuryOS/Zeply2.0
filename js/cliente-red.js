@@ -272,7 +272,7 @@ async function processEnv(env, via) {
 async function applyPayload(env, c, p) {
   if (p.k === "pset") { const k = S.contacts[env.from]; if (k) { k.fx = p.fx !== false; k.fxs = fxStyleOf(p.fxs); k.shareOk = p.share !== false; k.shop = validShop(p.shop); persist.contacts(); if (S.view === "profile" && S.param && S.param.id === env.from) renderProfile(S.param); } return; }
   if (p.k === "preq") { preqHandle(env, c); return; }
-  if (p.k === "pitem" && (p.kind === "song" || p.kind === "clip")) { mdHandle(env, p); return; }
+  if (p.k === "pitem" && (p.kind === "song" || p.kind === "clip" || p.kind === "video")) { mdHandle(env, p); return; }
   if (p.k === "pitem" || p.k === "pitemdel") { if (p.k === "pitemdel") mdHandle(env, p); pfHandle(env, p); return; }
   if (p.k === "ring" || p.k === "callend") { callHandle(env, p); return; }
   if (p.k === "story" || p.k === "storydel" || p.k === "storyview") { stHandle(env, p); return; }

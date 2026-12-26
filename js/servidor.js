@@ -133,15 +133,15 @@ async function handle(conn, d) {
   /* musica y videos publicos: metadatos en un indice, el archivo aparte; el feed no lleva los datos pesados */
   if (d.t === "mlist") { send(conn, { t: "mlist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id && x.kind !== "song").map((x) => x.id) }); return; }
   /* canciones completas: el archivo llega cifrado (el servidor no puede oirlo), en trozos, y se guarda aparte */
-  if (d.t === "blist") { send(conn, { t: "blist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id && x.kind === "song").map((x) => ({ id: x.id, done: !!x.done, pub: !!x.pub })) }); return; }
+  if (d.t === "blist") { const bk = d.kind === "video" ? "video" : "song"; send(conn, { t: "blist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id && x.kind === bk).map((x) => ({ id: x.id, done: !!x.done, pub: !!x.pub })) }); return; }
   if (d.t === "bput") {
     const id = String(d.id || ""), i = d.i | 0, n = d.n | 0;
     if (!id || id.length > 40 || n < 1 || n > 16 || i < 0 || i >= n || typeof d.d !== "string" || d.d.length > 700000) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
     let x = medMeta.find((y) => y.uid === m.id && y.id === id);
     if (i === 0) {
-      const mt = d.meta || {}, kd = mt.kind === "story" ? "story" : "song"; if (!(kd === "story" ? ["video/webm", "video/mp4"] : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/x-m4a"]).includes(mt.mime)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
-      if (!x && medMeta.filter((y) => y.uid === m.id && y.kind === kd).length >= (kd === "story" ? 6 : 20)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
-      const u = users[m.id], meta = { uid: m.id, id, kind: kd, ts: x ? x.ts : Date.now(), name: String(mt.name || "").slice(0, 60), text: String(mt.text || "").slice(0, 60), dur: Math.min(+mt.dur || 0, 1800), mime: mt.mime, n, done: false, pub: false, gn: GENRES.includes(mt.gn) ? mt.gn : "", cover: typeof mt.cover === "string" && mt.cover.length <= 40000 && /^[A-Za-z0-9+\/=]*$/.test(mt.cover) ? mt.cover : "", likes: x && x.likes ? x.likes : {}, an: u ? (u.name + " " + (u.surname || "")).trim() : "" };
+      const mt = d.meta || {}, kd = mt.kind === "story" ? "story" : mt.kind === "video" ? "video" : "song"; if (!(kd !== "song" ? ["video/webm", "video/mp4"] : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/x-m4a"]).includes(mt.mime)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
+      if (!x && medMeta.filter((y) => y.uid === m.id && y.kind === kd).length >= (kd === "story" ? 6 : kd === "video" ? 10 : 20)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
+      const u = users[m.id], meta = { uid: m.id, id, kind: kd, ts: x ? x.ts : Date.now(), name: String(mt.name || "").slice(0, 60), text: String(mt.text || "").slice(0, 60), dur: Math.min(+mt.dur || 0, 1800), mime: mt.mime, n, done: false, pub: false, poster: kd === "video" && typeof mt.poster === "string" && mt.poster.length <= 40000 ? mt.poster : "", gn: GENRES.includes(mt.gn) ? mt.gn : "", cover: typeof mt.cover === "string" && mt.cover.length <= 40000 && /^[A-Za-z0-9+\/=]*$/.test(mt.cover) ? mt.cover : "", likes: x && x.likes ? x.likes : {}, an: u ? (u.name + " " + (u.surname || "")).trim() : "" };
       if (x) Object.assign(x, meta); else { x = meta; medMeta.push(x); while (medMeta.length > 200) medDrop(medMeta.shift()); }
     }
     if (!x || x.done || x.n !== n) { send(conn, { t: "bput", rid: d.rid, list: [x && x.done ? 1 : 0] }); return; }
@@ -149,8 +149,8 @@ async function handle(conn, d) {
     if (i === n - 1) { x.done = true; KV.set("medmeta", medMeta); }
     send(conn, { t: "bput", rid: d.rid, list: [1] }); return;
   }
-  if (d.t === "bpub") { const x = medMeta.find((y) => y.uid === m.id && y.id === d.id && y.kind === "song"); if (x) { x.pub = !!d.pub; x.mk = x.pub && typeof d.mk === "string" && d.mk.length < 60 ? d.mk : ""; if (!x.pub) delete x.mk; KV.set("medmeta", medMeta); } return; }
-  if (d.t === "bget") { (async () => { const uid = String(d.uid || "").slice(0, 40), id = String(d.id || "").slice(0, 40), x = medMeta.find((y) => y.uid === uid && y.id === id && (y.kind === "song" || y.kind === "story") && y.done); const c = x ? await KV.get("blob:" + uid + ":" + id + ":" + (d.i | 0)) : null; send(conn, { t: "bget", rid: d.rid, list: c ? [{ d: c, n: x.n }] : [] }); })(); return; }
+  if (d.t === "bpub") { const x = medMeta.find((y) => y.uid === m.id && y.id === d.id && (y.kind === "song" || y.kind === "video")); if (x) { x.pub = !!d.pub; x.mk = x.pub && typeof d.mk === "string" && d.mk.length < 60 ? d.mk : ""; if (!x.pub) delete x.mk; KV.set("medmeta", medMeta); } return; }
+  if (d.t === "bget") { (async () => { const uid = String(d.uid || "").slice(0, 40), id = String(d.id || "").slice(0, 40), x = medMeta.find((y) => y.uid === uid && y.id === id && (y.kind === "song" || y.kind === "story" || y.kind === "video") && y.done); const c = x ? await KV.get("blob:" + uid + ":" + id + ":" + (d.i | 0)) : null; send(conn, { t: "bget", rid: d.rid, list: c ? [{ d: c, n: x.n }] : [] }); })(); return; }
   if (d.t === "mput") {
     const it = d.it || {}, song = it.kind === "song", clip = it.kind === "clip";
     if ((!song && !clip) || typeof it.id !== "string" || it.id.length > 40 || typeof it.data !== "string" || it.data.length > (song ? 720000 : 1700000) || String(it.poster || "").length > 60000) return;
@@ -162,9 +162,9 @@ async function handle(conn, d) {
     KV.set("medmeta", medMeta); return;
   }
   if (d.t === "mdel") { const i = medMeta.findIndex((x) => x.uid === m.id && x.id === d.id); if (i >= 0) { medDrop(medMeta[i]); medMeta.splice(i, 1); KV.set("medmeta", medMeta); } return; }
-  if (d.t === "mfeed") { const k = d.kind === "clip" ? "clip" : "song"; send(conn, { t: "mfeed", rid: d.rid, list: medMeta.filter((x) => x.kind === k && (k === "clip" || (x.pub && x.done))).slice(-60).reverse().map((x) => { const r = Object.assign({}, x, { lk: Object.keys(x.likes || {}).length }); delete r.likes; return r; }) }); return; }
-  if (d.t === "mlike") { const x = medMeta.find((y) => y.uid === d.uid && y.id === d.id && y.kind === "song" && y.done); if (x) { x.likes = x.likes || {}; if (d.on) x.likes[m.id] = 1; else delete x.likes[m.id]; KV.set("medmeta", medMeta); } return; }
-  if (d.t === "mstat") { const l = (Array.isArray(d.items) ? d.items : []).slice(0, 80).map((p) => { const x = medMeta.find((y) => y.uid === p[0] && y.id === p[1] && y.kind === "song"); return x ? { uid: x.uid, id: x.id, lk: Object.keys(x.likes || {}).length, me: !!(x.likes && x.likes[m.id]) } : null; }).filter(Boolean); send(conn, { t: "mstat", rid: d.rid, list: l }); return; }
+  if (d.t === "mfeed") { const k = d.kind === "clip" ? "clip" : d.kind === "video" ? "video" : "song"; send(conn, { t: "mfeed", rid: d.rid, list: medMeta.filter((x) => x.kind === k && (k === "clip" || (x.pub && x.done))).slice(-60).reverse().map((x) => { const r = Object.assign({}, x, { lk: Object.keys(x.likes || {}).length }); delete r.likes; return r; }) }); return; }
+  if (d.t === "mlike") { const x = medMeta.find((y) => y.uid === d.uid && y.id === d.id && (y.kind === "song" || y.kind === "video") && y.done); if (x) { x.likes = x.likes || {}; if (d.on) x.likes[m.id] = 1; else delete x.likes[m.id]; KV.set("medmeta", medMeta); } return; }
+  if (d.t === "mstat") { const l = (Array.isArray(d.items) ? d.items : []).slice(0, 80).map((p) => { const x = medMeta.find((y) => y.uid === p[0] && y.id === p[1] && (y.kind === "song" || y.kind === "video")); return x ? { uid: x.uid, id: x.id, lk: Object.keys(x.likes || {}).length, me: !!(x.likes && x.likes[m.id]) } : null; }).filter(Boolean); send(conn, { t: "mstat", rid: d.rid, list: l }); return; }
   if (d.t === "mget") { (async () => { const it = await KV.get("med:" + String(d.uid || "").slice(0, 40) + ":" + String(d.id || "").slice(0, 40)); send(conn, { t: "mget", rid: d.rid, list: it ? [it] : [] }); })(); return; }
   if (d.t === "vis") { me.hide = !!d.hide; saveUsers(); return; }
   if (d.t === "away") { m.away = !!d.v; if (d.v && users[m.id]) { users[m.id].seen = Date.now(); saveUsers(); } return; }
@@ -284,7 +284,7 @@ function pushWhy(st, j) {
   return "Respuesta " + st + " del servicio de avisos." + d;
 }
 const pubs = {}; let medMeta = [];
-function medDrop(o) { if (o.kind === "song" || o.kind === "story") for (let i = 0; i < (o.n || 0); i++) KV.set("blob:" + o.uid + ":" + o.id + ":" + i, null); else KV.set("med:" + o.uid + ":" + o.id, null); }
+function medDrop(o) { if (o.kind === "song" || o.kind === "story" || o.kind === "video") for (let i = 0; i < (o.n || 0); i++) KV.set("blob:" + o.uid + ":" + o.id + ":" + i, null); else KV.set("med:" + o.uid + ":" + o.id, null); }
 const GENRES = ["Salsa", "Romántica", "Bachata", "Reggaetón", "Trap", "Pop", "Rock", "Cumbia", "Merengue", "Vallenato", "Balada", "Rap", "Electrónica", "Regional", "Folclor", "Clásica", "Otro"];
 const pushStat = { sent: 0, fail: 0, last: null };
 function paintPush() {

@@ -1,14 +1,14 @@
 /* Musica y videos para compartir: se guardan aparte del perfil (KV "md") para no cargar el resto de la app.
    Item: {id, ts, kind: "song"|"clip", mime, data(b64), poster, dur, name, text(artista)} */
 const MD = { mine: [], from: {} };
-const MD_MAX = { song: 20, clip: 15 }, MD_RECV = { song: 60, clip: 6 };
+const MD_MAX = { song: 20, clip: 15, video: 10 }, MD_RECV = { song: 60, clip: 6, video: 40 };
 const MD_AUDIO = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/x-m4a"];
 const MDV = { refresh: null };
 async function mdLoad() { const d = (await KV.get("md")) || {}; MD.mine = d.mine || []; MD.from = d.from || {}; setTimeout(mdMigrate, 3000); }
 const mdSave = () => KV.set("md", { mine: MD.mine, from: MD.from });
 
 /* lo que se envia a los contactos: una cancion es solo su ficha y la clave; el archivo cifrado vive en el servidor */
-const mdPayload = (x) => (x.kind === "song" && x.hub ? { k: "pitem", kind: "song", id: x.id, ts: x.ts, mime: x.mime, name: x.name, text: x.text, dur: x.dur, n: x.n, size: x.size, mk: x.mk, hub: 1, cover: x.cover || "", gn: x.gn || "" } : pfPayload(x));
+const mdPayload = (x) => ((x.kind === "song" || x.kind === "video") && x.hub ? { k: "pitem", kind: x.kind, poster: x.poster || "", id: x.id, ts: x.ts, mime: x.mime, name: x.name, text: x.text, dur: x.dur, n: x.n, size: x.size, mk: x.mk, hub: 1, cover: x.cover || "", gn: x.gn || "" } : pfPayload(x));
 async function mdAddSong(o) {
   if (MD.mine.filter((x) => x.kind === "song").length >= MD_MAX.song) { toast("Máximo " + MD_MAX.song + " canciones. Borra alguna."); return false; }
   const id = o.id || rid(), raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -22,22 +22,35 @@ async function mdAddSong(o) {
 async function mdUpload(x) {
   const enc = await KV.get("mdu:" + x.id); if (!enc) return false;
   for (let i = 0; i < x.n; i++) {
-    const r = await hubReq({ t: "bput", id: x.id, i, n: x.n, d: enc.slice(i * 600000, (i + 1) * 600000), meta: i === 0 ? { mime: x.mime, name: x.name, text: x.text, dur: x.dur, cover: x.cover || "", gn: x.gn || "" } : undefined, to: 45000 });
+    const r = await hubReq({ t: "bput", id: x.id, i, n: x.n, d: enc.slice(i * 600000, (i + 1) * 600000), meta: i === 0 ? { mime: x.mime, name: x.name, text: x.text, dur: x.dur, cover: x.cover || "", gn: x.gn || "", kind: x.kind, poster: x.poster || "" } : undefined, to: 45000 });
     if (!Array.isArray(r) || r[0] !== 1) return false; x.pct = Math.round(((i + 1) / x.n) * 100); MDV.refresh && MDV.refresh();
   }
   x.up = true; await KV.set("mdu:" + x.id, null); mdSave(); return true;
 }
 async function mdSongSync() {
-  const l = await hubReq({ t: "blist" }); if (!Array.isArray(l)) return; const pub = privPublic("media"); let pending = false;
-  for (const x of MD.mine.filter((y) => y.kind === "song" && y.hub)) {
-    const r = l.find((z) => z.id === x.id);
-    if (!r || !r.done) { if (!(await mdUpload(x))) { pending = true; continue; } } else if (!x.up) { x.up = true; mdSave(); }
-    if (!x.sent) { x.sent = true; privTargets("media").forEach((u) => sendSlow(u, () => mdPayload(x))); mdSave(); }
-    if (pub !== !!(r && r.done && r.pub)) hubSend({ t: "bpub", id: x.id, pub, mk: pub ? x.mk : "" });
-    MDV.refresh && MDV.refresh();
+  let pending = false;
+  for (const kd of ["song", "video"]) {
+    const l = await hubReq({ t: "blist", kind: kd }); if (!Array.isArray(l)) continue; const pub = privPublic("media");
+    for (const x of MD.mine.filter((y) => y.kind === kd && y.hub)) {
+      const r = l.find((z) => z.id === x.id);
+      if (!r || !r.done) { if (!(await mdUpload(x))) { pending = true; continue; } } else if (!x.up) { x.up = true; mdSave(); }
+      if (!x.sent) { x.sent = true; privTargets("media").forEach((u) => sendSlow(u, () => mdPayload(x))); mdSave(); }
+      if (pub !== !!(r && r.done && r.pub)) hubSend({ t: "bpub", id: x.id, pub, mk: pub ? x.mk : "" });
+      MDV.refresh && MDV.refresh();
+    }
+    l.filter((z) => !MD.mine.some((y) => y.id === z.id)).forEach((z) => hubSend({ t: "mdel", id: z.id }));
   }
-  l.filter((z) => !MD.mine.some((y) => y.id === z.id)).forEach((z) => hubSend({ t: "mdel", id: z.id }));
   if (pending) setTimeout(mdReconcileSoon, 30000);
+}
+async function mdAddVideo(o) {
+  if (MD.mine.filter((x) => x.kind === "video").length >= MD_MAX.video) { toast("Máximo " + MD_MAX.video + " videos. Borra alguno."); return false; }
+  const id = rid(), raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]), o.bytes));
+  const blob = new Uint8Array(12 + ct.length); blob.set(iv); blob.set(ct, 12);
+  const b64 = toB64(blob), n = Math.ceil(b64.length / 600000); if (n > 16) { toast("El video es muy pesado."); return false; }
+  await KV.set("mdu:" + id, b64); await KV.set("mdd:" + id, { mime: o.mime, blob: new Blob([o.bytes], { type: o.mime }) });
+  MD.mine.push({ id, ts: Date.now(), kind: "video", hub: 1, mime: o.mime, name: clean(o.name, 60) || "Video", text: "", dur: Math.round(o.dur || 0), size: o.bytes.length, n, mk: toB64(raw), poster: o.poster || "", up: false, sent: false });
+  mdSave(); mdReconcileSoon(); return true;
 }
 /* canciones guardadas por una version anterior (con el audio dentro de la ficha) pasan al formato nuevo */
 async function mdMigrate() {
@@ -58,6 +71,13 @@ function mdSendAllTo(uid) { if (privAllows("media", uid)) MD.mine.filter((x) => 
 function mdHandle(env, p) {
   const u = env.from; if (!S.contacts[u]) return;
   if (p.k === "pitemdel") { if (MD.from[u] && MD.from[u].some((x) => x.id === p.id)) { MD.from[u] = MD.from[u].filter((x) => x.id !== p.id); mdSave(); MDV.refresh && MDV.refresh(); } return; }
+  if (p.kind === "video" && p.hub) {
+    if (typeof p.id !== "string" || p.id.length > 40 || !/^video\/(webm|mp4)$/.test(p.mime) || typeof p.mk !== "string" || p.mk.length !== 44 || !(p.n >= 1 && p.n <= 16) || String(p.poster || "").length > 40000) return;
+    const a = (MD.from[u] = MD.from[u] || []); if (a.some((x) => x.id === p.id)) return;
+    a.push({ id: p.id, ts: Math.min(+p.ts || Date.now(), Date.now()), kind: "video", hub: 1, mime: p.mime, name: clean(p.name, 60), text: "", dur: Math.min(+p.dur || 0, 300), n: p.n | 0, size: +p.size || 0, mk: p.mk, poster: String(p.poster || "") });
+    const vs = a.filter((x) => x.kind === "video"); if (vs.length > MD_RECV.video) { const old = vs.sort((x, y) => x.ts - y.ts)[0]; MD.from[u] = a.filter((x) => x !== old); }
+    mdSave(); MDV.refresh && MDV.refresh(); return;
+  }
   const song = p.kind === "song";
   if (song && p.hub) {
     if (typeof p.id !== "string" || p.id.length > 40 || !MD_AUDIO.includes(p.mime) || typeof p.mk !== "string" || p.mk.length !== 44 || !(p.n >= 1 && p.n <= 16)) return;
@@ -128,7 +148,7 @@ async function mdDownload(it) {
 async function mpPlay(list, i) {
   const it = list[i]; if (!it) return; const key = it.uid + ":" + it.id;
   if (MP.key === key && MP.a) { if (MP.a.paused) MP.a.play().catch(() => {}); else MP.a.pause(); return mpEmit(); }
-  musicStop(); const keep = list; mdStop(true); Object.assign(MP, { list: keep, i, key, it, loading: true, pct: 0 }); mpEmit();
+  musicStop(); if (typeof gvClose === "function") gvClose(); const keep = list; mdStop(true); Object.assign(MP, { list: keep, i, key, it, loading: true, pct: 0 }); mpEmit();
   const f = await mdFull(it); if (MP.key !== key) return; MP.loading = false;
   if (!f) { mdStop(); return toast("No se pudo cargar la canción."); }
   const url = URL.createObjectURL(f.blob || new Blob([fromB64(f.data)], { type: f.mime })), a = new Audio(url); MP.a = a; MP.url = url;
@@ -164,7 +184,7 @@ function nowPlaying() {
   MPS.add(sync); openOverlay(ov, () => MPS.delete(sync)); sync();
 }
 
-function mediaView(kind) { return kind === "song" ? musicHome() : mediaViewClassic(kind); }
+function mediaView(kind) { return kind === "song" ? musicHome() : videoHome(); }
 function mediaViewClassic(kind) {
   const song = kind === "song", tabs = [["c", "Contactos"], ["p", "Público"], ["m", song ? "Mi música" : "Mis videos"]];
   let tab = "c", pub = null, busy = false, pubErr = false;

@@ -671,3 +671,24 @@ img, video, canvas { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .g-b { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 1.15rem; }
 body.has-mini .fabwrap { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 body.has-mini #v-chat, body.has-mini #v-list > .scroll, body.has-mini .view.on > .scroll { padding-bottom: 66px; }
+
+/* videos estilo YouTube */
+.md-yt { display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
+.yt-top { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 8px; } .yt-top b { font-size: 1.2rem; } .yt-logo { width: 30px; height: 30px; border-radius: 8px; }
+.yt-main { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 12px; } .yt-main.sh { overflow: hidden; padding: 0; }
+.yt-feed { display: flex; flex-direction: column; gap: 18px; padding: 4px 0 12px; }
+.yt-card { display: grid; gap: 8px; } .yt-th { position: relative; display: block; width: 100%; aspect-ratio: 16/9; background: #111; overflow: hidden; } .yt-th img, .yt-th .yt-ph { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.yt-th em { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.75); color: #fff; font-style: normal; font-size: .75rem; padding: 1px 6px; border-radius: 5px; }
+.yt-info { display: flex; align-items: flex-start; gap: 10px; padding: 0 12px; } .yt-t { flex: 1; min-width: 0; display: grid; text-align: left; } .yt-t b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .yt-t span { font-size: .8rem; opacity: .65; }
+.yt-nav { display: flex; border-top: 1px solid rgba(128,128,128,.25); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); background: var(--bg); }
+.yt-nav button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 6px 0; font-size: 1.35rem; opacity: .6; } .yt-nav button span { font-size: .66rem; } .yt-nav button.on { opacity: 1; color: var(--accent); }
+.yt-nav button.plus { opacity: 1; } .yt-nav button.plus .ico { background: var(--accent); color: var(--accent-fg); border-radius: 50%; width: 36px; height: 36px; display: grid; place-items: center; font-size: 1.3rem; }
+.yt-subs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 12px 10px; } .yt-chip { flex: none; padding: 6px 12px; border-radius: 99px; background: rgba(128,128,128,.2); font-size: .85rem; }
+.yt-shorts { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; background: #000; } .yt-short { position: relative; height: 100%; scroll-snap-align: start; background: #000; } .yt-sv { width: 100%; height: 100%; object-fit: contain; }
+.yt-sinfo { position: absolute; left: 12px; right: 8px; bottom: 16px; display: flex; align-items: center; gap: 10px; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.7); } .yt-sinfo > div { flex: 1; min-width: 0; display: grid; } .yt-sinfo .md-mo { color: #fff; }
+.gv-box { position: fixed; z-index: 72; background: #000; overflow: hidden; } .gv { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.gv-box.mini { width: 180px; height: 101px; border-radius: 10px; box-shadow: 0 6px 22px rgba(0,0,0,.5); touch-action: none; }
+.gv-ctl { display: none; } .gv-box.mini .gv-ctl { display: block; } .gv-b { position: absolute; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; font-size: 1.05rem; } .gv-b.c { left: 50%; top: 50%; transform: translate(-50%,-50%); } .gv-b.tl { left: 4px; top: 4px; } .gv-b.tr { right: 4px; top: 4px; }
+.gv-slot { width: 100%; aspect-ratio: 16/9; background: #000; position: relative; } .gv-load { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
+.gv-wp { display: flex; flex-direction: column; } .gv-wp .wp-body { flex: 1; min-height: 0; overflow-y: auto; }
+.wp-acts { display: flex; gap: 8px; padding: 4px 0 10px; } .wp-a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 99px; background: rgba(128,128,128,.2); font-size: .85rem; } .wp-a.on { color: var(--accent); } .wp-a small { opacity: .7; }

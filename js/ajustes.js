@@ -45,6 +45,7 @@ function privMenu(a, title) {
   ]);
 }
 const HOWTO = [
+  ["Videos", "En Videos toca una tarjeta para verla. Si sales de la pantalla, el video se queda en una ventana pequeña que puedes arrastrar; tócala para agrandarla o usa la X para cerrarla. En Subir puedes publicar un video de hasta 100 segundos o un short corto. Con la estrella lo guardas en Favoritos y con Suscribirme ves los videos de esa persona en Suscripciones."],
   ["Chats", "Mantén presionado un chat de la lista para ver sus últimos mensajes sin marcarlos como leídos. Toca esa ventana para abrir el chat."],
   ["Mensajes", "Mantén presionado un mensaje para copiarlo o borrarlo. Si lo borras para todos desaparece en ambos teléfonos, sin dejar ningún aviso."],
   ["Mensajes temporales", "Toca el reloj junto al clip y lo que envíes (texto, foto, audio o video) se verá una sola vez. Al salir se desintegra."],
