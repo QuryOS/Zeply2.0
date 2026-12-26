@@ -18,7 +18,9 @@ window.addEventListener("popstate", (e) => { if (S.ov) { if (S.ov.lock) { histor
 let toastT = null;
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = true; void t.offsetWidth; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
 function fatal(msg) { toast(msg); }
-function refreshUI() { updateTitle(); if (S.view === "list") { paintList(); paintStatus(); paintStrip(); } else if (S.view === "chat") { paintMsgs(); refreshHeader(); } }
+let listTimer = 0; const T0 = Date.now();
+function refreshList() { if (listTimer) return; listTimer = setTimeout(() => { listTimer = 0; if (S.view === "list") { paintList(); paintStatus(); paintStrip(); } }, Date.now() - T0 < 9000 ? 400 : 90); }
+function refreshUI() { updateTitle(); if (S.view === "list") refreshList(); else if (S.view === "chat") { paintMsgs(); refreshHeader(); } }
 function sheet(items) {
   const close = () => { ov.classList.add("out"); setTimeout(() => ov.remove(), 180); };
   const ov = h("div", { class: "sheet", onclick: (e) => { if (e.target === ov) close(); } },
@@ -122,38 +124,49 @@ const signal = (lvl, label) => { const e = h("span", { class: "sig", "data-l": l
 /* ---------- lista de chats ---------- */
 function renderList() {
   const v = $("v-list"); v.textContent = ""; v.style.position = "relative";
-  const status = h("div", { class: "status" }), strip = h("div", { class: "stbar" }), list = h("div", { class: "scroll" });
-  v.append(h("div", { class: "bar" }, h("h1", null, "Zeply"), h("button", { class: "ib", "aria-label": "Buscar", onclick: () => go("search") }, icon("search")), h("button", { class: "ib", "aria-label": "Mi perfil", onclick: () => go("profile", { t: "me" }) }, avatarEl(S.me, "av sm"))),
-    status, strip, list, fabDial());
-  S.ui.list = list; S.ui.status = status; S.ui.strip = strip; paintStrip(); paintList(); paintStatus();
-  list.classList.add("enter"); setTimeout(() => list.classList.remove("enter"), 900);
+  const strip = h("div", { class: "stbar" }), list = h("div", { class: "scroll" });
+  const status = h("span", { class: "sigbox" }), bell = h("span", { class: "bellbox" });
+  v.append(h("div", { class: "bar" }, h("h1", { style: "flex:0 0 auto" }, "Zeply"), status, h("span", { style: "flex:1" }), bell, h("button", { class: "ib", "aria-label": "Buscar", onclick: () => go("search") }, icon("search")), h("button", { class: "ib", "aria-label": "Mi perfil", onclick: () => go("profile", { t: "me" }) }, avatarEl(S.me, "av sm"))),
+    strip, list, fabDial());
+  S.ui.list = list; S.ui.status = status; S.ui.bell = bell; S.ui.strip = strip; S.rowCache = null; S.stripSig = ""; S.statusSig = ""; paintStrip(); paintList(); paintStatus();
 }
 function paintStatus() {
-  const s = S.ui.status; if (!s) return;
-  const on = S.hubOk; s.className = "status " + (on ? "on" : "off"); s.textContent = "";
-  s.append(on ? signal(3, "Conectado") : S.peerOpen ? signal(2, "Sin servidor: solo chat directo") : signal(0, "Sin conexión"));
-  if (on && S.vapid && pushOk() && Notification.permission === "default") s.append(h("button", { class: "ib", style: "margin-left:auto;width:auto;padding:0 10px;gap:6px;font-size:.8rem;display:inline-flex;align-items:center", onclick: () => syncPush(true) }, icon("bell"), "Activar avisos"));
-  else if (on && S.pushOn) s.append(h("span", { style: "margin-left:auto;display:inline-flex;gap:4px;align-items:center" }, icon("bell"), "Avisos activos"));
+  const s = S.ui.status, bl = S.ui.bell; if (!s) return;
+  const on = S.hubOk, need = !!(on && S.vapid && pushOk() && Notification.permission === "default"), sg = [on, S.peerOpen, need].join("|"); if (sg === S.statusSig && s.firstChild) return; S.statusSig = sg;
+  s.textContent = ""; s.append(on ? signal(3, "Conectado") : S.peerOpen ? signal(2, "Sin servidor: solo chat directo") : signal(0, "Sin conexión"));
+  bl.textContent = ""; if (need) bl.append(h("button", { class: "ib", "aria-label": "Activar avisos", onclick: () => syncPush(true) }, icon("bell")));
 }
 function paintList() {
-  const l = S.ui.list; if (!l) return; l.textContent = "";
+  const l = S.ui.list; if (!l) return;
   if (!ZP_OLD && !S.instAsked && S.me) setTimeout(installPopup, 900);
   const all = Object.values(S.chats).filter((c) => c.last), arch = all.filter((c) => c.arch);
   if (S.showArch && !arch.length) S.showArch = false;
   const chats = (S.showArch ? arch : all.filter((c) => !c.arch)).sort((a, b) => (b.pin || 0) - (a.pin || 0) || b.ts - a.ts);
-  if (!ZP_OLD && installEv && !isStandalone() && !S.showArch) l.append(h("button", { class: "row arch-row moved-row", onclick: doInstall }, icon("download"), h("div", { class: "mid" }, h("div", { class: "t" }, "Instalar actualización"))));
-  if (S.showArch) l.append(h("button", { class: "row arch-row", onclick: () => { S.showArch = false; paintList(); } }, icon("back"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados"))));
-  else if (arch.length) l.append(h("button", { class: "row arch-row", onclick: () => { S.showArch = true; paintList(); } }, icon("archive"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados")), h("span", { class: "hint" }, arch.length)));
-  if (!chats.length && !S.showArch && !arch.length) { l.append(h("div", { class: "empty" }, "Todavía no tienes chats.", h("br"), "Toca el botón + para buscar a alguien por su nombre o su número.")); return; }
-  chats.forEach((c) => {
-    const e = chatEntity(c.id), ty = S.typing[c.id] && S.typing[c.id].until > Date.now();
-    const row = h("button", { class: "row", onclick: () => go("chat", c.id) }, avatarEl(e.av, "av" + (c.id[0] === "u" && isOn(chatKeyOf(c.id)) ? " on" : "")),
+  const want = [], cache = S.rowCache || (S.rowCache = new Map());
+  if (!ZP_OLD && installEv && !isStandalone() && !S.showArch) want.push(h("button", { class: "row arch-row moved-row", onclick: doInstall }, icon("download"), h("div", { class: "mid" }, h("div", { class: "t" }, "Instalar actualización"))));
+  if (S.showArch) want.push(h("button", { class: "row arch-row", onclick: () => { S.showArch = false; paintList(); } }, icon("back"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados"))));
+  else if (arch.length) want.push(h("button", { class: "row arch-row", onclick: () => { S.showArch = true; paintList(); } }, icon("archive"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados")), h("span", { class: "hint" }, arch.length)));
+  if (!chats.length && !S.showArch && !arch.length) want.push(h("div", { class: "empty" }, "Todavía no tienes chats.", h("br"), "Toca el botón + para buscar a alguien por su nombre o su número."));
+  const first = !S.listShown && chats.length > 0; if (first) S.listShown = true;
+  const live = new Set();
+  chats.forEach((c, idx) => {
+    const e = chatEntity(c.id), ty = !!(S.typing[c.id] && S.typing[c.id].until > Date.now()), on = c.id[0] === "u" && isOn(chatKeyOf(c.id));
+    const sig = [e.title, (e.av.avatar || "").length, e.av.name, e.av.surname, on, ty, c.last.ic, c.last.text, c.last.ts, c.unread, c.mute, c.pin].join("\u0001");
+    live.add(c.id); const hit = cache.get(c.id);
+    if (hit && hit.sig === sig) { want.push(hit.el); return; }
+    const row = h("button", { class: "row", onclick: () => go("chat", c.id) }, avatarEl(e.av, "av" + (on ? " on" : "")),
       h("div", { class: "mid" }, h("div", { class: "t" }, e.title), h("div", { class: "s", style: ty ? "color:var(--accent)" : "" }, !ty && c.last.ic ? ico(c.last.ic) : null, ty ? h("span", { class: "typing" }, "escribiendo", h("i"), h("i"), h("i")) : c.last.text)),
-      h("div", { class: "r" }, h("span", null, fmtHM(c.last.ts)), c.unread ? h("span", { class: "badge" + (c.mute ? " mute" : "") }, c.unread) : null, c.pin || c.mute ? h("span", { class: "flags" }, c.mute ? icon("belloff") : null, c.pin ? icon("pin") : null) : null));
-    onHold(row, () => peekChat(c.id)); l.append(row);
+      h("div", { class: "r" }, h("span", null, fmtHM(c.last.ts)), c.unread ? h("span", { class: "badge" + (c.mute ? " mute" : "") + (hit && S.listShown && !first && c.unread > (hit.un || 0) ? " new" : "") }, c.unread) : null, c.pin || c.mute ? h("span", { class: "flags" }, c.mute ? icon("belloff") : null, c.pin ? icon("pin") : null) : null));
+    onHold(row, () => peekChat(c.id));
+    if (first) { row.classList.add("in"); row.style.animationDelay = Math.min(idx, 6) * 0.04 + "s"; }
+    cache.set(c.id, { sig, el: row, un: c.unread || 0 }); want.push(row);
   });
+  for (const k of [...cache.keys()]) if (!live.has(k)) cache.delete(k);
+  let cur = l.firstChild;
+  for (const n of want) { if (n === cur) cur = cur.nextSibling; else l.insertBefore(n, cur); }
+  while (cur) { const nx = cur.nextSibling; cur.remove(); cur = nx; }
 }
-setInterval(() => { if (S.view === "list") paintList(); }, 30000);
+setInterval(() => { if (S.view === "list") refreshList(); }, 30000);
 
 /* ---------- chat ---------- */
 function tickOf(m) {

@@ -64,6 +64,7 @@ const HOWTO = [
   ["Compartir publicaciones", "Las publicaciones de texto de otros se pueden compartir a un chat o a tu perfil. Si no quieres que compartan las tuyas, apágalo en Efectos y música. No impide que alguien copie el texto."],
   ["Llamadas", "Toca el teléfono o la cámara en el chat. Con Atrás o con el botón de minimizar sigues en la llamada y una barra verde te permite volver."]
 ];
+function pushState() { return typeof Notification === "undefined" || !pushOk() ? "No disponibles" : Notification.permission === "granted" && S.pushOn ? "Activados" : Notification.permission === "denied" ? "Bloqueados" : "Desactivados"; }
 function renderSettings() {
   const v = $("v-settings"), keep = v.querySelector(".scroll") ? v.querySelector(".scroll").scrollTop : 0; v.textContent = "";
   const row = (label, val, fn) => h("button", { class: "set-row", onclick: fn }, h("span", null, label), h("small", null, val), ico("next"));
@@ -74,7 +75,7 @@ function renderSettings() {
   v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, "Ajustes")),
     h("div", { class: "scroll set" }, h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Privacidad")), h("div", { class: "set-list" }, priv)),
       h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Efectos y música")), h("div", { class: "set-list" }, fx)),
-      h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Actividad")), h("div", { class: "set-list" }, tog("Mostrar cuando estoy en línea", "showOnline", true, () => hubSend({ t: "vis", hide: S.me.showOnline === false })), row("Mensajes que no pude abrir", (S.drops || []).length ? String((S.drops || []).length) : "Ninguno", dropsView))),
+      h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Actividad")), h("div", { class: "set-list" }, row("Avisos", pushState(), () => { if (typeof Notification !== "undefined" && Notification.permission === "default" && S.vapid) syncPush(true).then(() => renderSettings()); else toast(pushState() === "Activados" ? "Los avisos ya están activados." : "Actívalos desde los permisos del navegador."); }), tog("Mostrar cuando estoy en línea", "showOnline", true, () => hubSend({ t: "vis", hide: S.me.showOnline === false })), row("Mensajes que no pude abrir", (S.drops || []).length ? String((S.drops || []).length) : "Ninguno", dropsView))),
       h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Cómo usar la aplicación")), how)));
   v.querySelector(".scroll").scrollTop = keep;
 }

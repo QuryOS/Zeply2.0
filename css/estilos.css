@@ -132,12 +132,9 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .fab:active { transform: scale(.92); }
 @keyframes fabin { from { opacity: 0; transform: scale(.4) rotate(-30deg); } to { opacity: 1; transform: none; } }
 .row:active { transform: scale(.992); }
-.scroll.enter .row { animation: rowin .35s var(--ease) both; }
-.scroll.enter .row:nth-child(2) { animation-delay: .04s; } .scroll.enter .row:nth-child(3) { animation-delay: .08s; }
-.scroll.enter .row:nth-child(4) { animation-delay: .12s; } .scroll.enter .row:nth-child(5) { animation-delay: .16s; }
-.scroll.enter .row:nth-child(n+6) { animation-delay: .2s; }
+.scroll .row.in { animation: rowin .35s var(--ease) both; }
 @keyframes rowin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.badge { animation: badgein .3s var(--ease); }
+.badge.new { animation: badgein .3s var(--ease); }
 @keyframes badgein { from { transform: scale(.4); } 60% { transform: scale(1.2); } to { transform: none; } }
 
 .sheet { animation: fadein .18s ease both; }
@@ -157,7 +154,7 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .sig i { transition: background-color .3s, height .3s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .view.in-fwd, .view.in-back, .b.pop, .fab, .scroll.enter .row, .badge, .sheet, .sheet > div, .toast:not([hidden]), .lightbox, .lightbox img, .typing i, .b .tick.read { animation: none !important; }
+  .view.in-fwd, .view.in-back, .b.pop, .fab, .scroll .row.in, .badge, .sheet, .sheet > div, .toast:not([hidden]), .lightbox, .lightbox img, .typing i, .b .tick.read { animation: none !important; }
   .row, .btn, .ib, .fab, .send { transition: none; }
 }
 

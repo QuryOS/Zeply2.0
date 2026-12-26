@@ -48,7 +48,10 @@ function teardownOverlay() { const o = S.ov; if (!o) return; S.ov = o.prev || nu
 
 /* ---------- franja de estados en la lista ---------- */
 function paintStrip() {
-  const bar = S.ui.strip; if (!bar) return; const keep = bar.scrollLeft; bar.textContent = "";
+  const bar = S.ui.strip; if (!bar) return;
+  const sg = [S.me.name, S.me.surname, (S.me.avatar || "").length, ST.mine.length, Object.keys(ST.from).map((u) => { const c = S.contacts[u], l = ST.from[u]; return c && l.length ? [u, c.name, (c.avatar || "").length, l.some((s) => !s.seen), l[l.length - 1].ts].join(":") : ""; }).join(",")].join("|");
+  if (sg === S.stripSig && bar.firstChild) return; S.stripSig = sg;
+  const keep = bar.scrollLeft; bar.textContent = "";
   const tile = (label, av, ring, onclick, plus) => h("div", { class: "st-tile" },
     h("button", { class: "st-av", "aria-label": label, onclick }, h("span", { class: "ringw " + ring }, av), plus ? h("span", { class: "st-plus", onclick: (e) => { e.stopPropagation(); stNewSheet(); } }, ico("plus")) : null),
     h("span", { class: "st-lb" }, label));
