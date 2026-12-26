@@ -77,7 +77,8 @@ function pfPickVideo() {
   document.body.append(inp); inp.click();
 }
 /* reduce el video a 480p, 12 s como maximo (se vuelve a grabar mientras se reproduce en silencio) */
-function compressVideo(file, onp) {
+function compressVideo(file, onp, opt) {
+  opt = opt || {};
   return new Promise((resolve, reject) => {
     if (!window.MediaRecorder) return reject(new Error("sin soporte"));
     const url = URL.createObjectURL(file), v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
@@ -85,19 +86,19 @@ function compressVideo(file, onp) {
     v.onerror = () => fail(new Error("video"));
     v.onloadedmetadata = async () => {
       try {
-        const MAXD = 12, dur = Math.min(isFinite(v.duration) ? v.duration : MAXD, MAXD), sc = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight) || 1);
+        const MAXD = opt.maxd || 12, dur = Math.min(isFinite(v.duration) ? v.duration : MAXD, MAXD), sc = Math.min(1, (opt.side || 480) / Math.max(v.videoWidth, v.videoHeight) || 1);
         const W = Math.max(2, Math.round(v.videoWidth * sc) & ~1), H = Math.max(2, Math.round(v.videoHeight * sc) & ~1);
         const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
         g.drawImage(v, 0, 0, W, H);
         const stream = cv.captureStream(24); let withAudio = false;
         try { const vs = v.captureStream ? v.captureStream() : null; if (vs) vs.getAudioTracks().forEach((t) => { stream.addTrack(t); withAudio = true; }); } catch (e) {}
         const mime = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m)); if (!mime) throw new Error("sin soporte");
-        const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 420000, audioBitsPerSecond: 32000 }), chunks = []; mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+        const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: opt.vbps || 420000, audioBitsPerSecond: 32000 }), chunks = []; mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
         let poster = ""; { const pc = document.createElement("canvas"), pw = 240; pc.width = pw; pc.height = Math.round(pw * H / W); pc.getContext("2d").drawImage(v, 0, 0, pc.width, pc.height); poster = pc.toDataURL("image/jpeg", 0.6).split(",")[1]; }
         let stop = false; const finish = () => { if (stop) return; stop = true; v.pause(); try { mr.stop(); } catch (e) {} };
         mr.onstop = async () => {
           URL.revokeObjectURL(url); const blob = new Blob(chunks, { type: "video/webm" });
-          if (blob.size > 1250000) return reject(new Error("largo"));
+          if (blob.size > (opt.cap || 1250000)) return reject(new Error("largo"));
           resolve({ mime: "video/webm", data: toB64(new Uint8Array(await blob.arrayBuffer())), poster, dur: Math.round(dur) });
         };
         const draw = () => { if (stop) return; g.drawImage(v, 0, 0, W, H); onp && onp(Math.min(1, v.currentTime / dur)); if (v.ended || v.currentTime >= dur) return finish(); (v.requestVideoFrameCallback ? v.requestVideoFrameCallback.bind(v) : requestAnimationFrame)(draw); };

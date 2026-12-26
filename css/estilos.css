@@ -648,3 +648,6 @@ img, video, canvas { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .pe-c { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); } .pe-c.on { border-color: #fff; transform: scale(1.18); }
 .pe .stc-x { color: #fff; } .pe .stc-x svg, .pe .pe-t svg { stroke: currentColor; }
 .gtag { font-size: .72rem; color: var(--accent); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; white-space: nowrap; }
+.stc-fn { margin-left: auto; min-width: 44px; height: 40px; border-radius: 99px; padding: 0 12px; background: rgba(255,255,255,.2); color: #fff; font-size: 1.15rem; }
+.stv-wait { position: absolute; inset: auto 0 38% 0; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 1px 6px rgba(0,0,0,.6); pointer-events: none; }
+.stv-img { object-fit: contain; }
