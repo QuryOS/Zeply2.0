@@ -692,3 +692,22 @@ body.has-mini #v-chat, body.has-mini #v-list > .scroll, body.has-mini .view.on >
 .gv-slot { width: 100%; aspect-ratio: 16/9; background: #000; position: relative; } .gv-load { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
 .gv-wp { display: flex; flex-direction: column; } .gv-wp .wp-body { flex: 1; min-height: 0; overflow-y: auto; }
 .wp-acts { display: flex; gap: 8px; padding: 4px 0 10px; } .wp-a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 99px; background: rgba(128,128,128,.2); font-size: .85rem; } .wp-a.on { color: var(--accent); } .wp-a small { opacity: .7; }
+
+/* disco flotante de musica */
+.g-mini { position: fixed; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); left: auto; top: auto; width: 66px; height: 66px; z-index: 75; background: none; border: 0; box-shadow: none; overflow: visible; touch-action: none; user-select: none; -webkit-user-select: none; }
+.g-mini.drag { transform: scale(1.12); }
+.g-disc { width: 66px; height: 66px; border-radius: 50%; overflow: hidden; position: relative; box-shadow: 0 6px 18px rgba(0,0,0,.5), 0 0 0 3px #1b2433; background: #1b2433; }
+.g-disc.spin { animation: gspin 6s linear infinite; } .g-disc.ld { opacity: .6; }
+.g-disc .g-cv { width: 100%; height: 100%; } .g-disc .g-cv .md-cv { width: 100%; height: 100%; border-radius: 0; }
+.g-hole { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #1b2433; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+.g-x { position: absolute; right: -6px; top: -6px; width: 24px; height: 24px; border-radius: 50%; background: #e5484d; color: #fff; display: grid; place-items: center; font-size: .8rem; box-shadow: 0 2px 6px rgba(0,0,0,.45); border: 2px solid #1b2433; }
+@keyframes gspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .g-disc.spin { animation: none; } }
+body.has-mini .gv-box.mini:not([style*="left: "]) { left: 10px; }
+.zv-x { position: absolute; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 2; width: 42px; height: 42px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; font-size: 1.2rem; }
+.zv img { will-change: auto !important; }
+.wp-acts { align-items: center; } .wp-a { flex: none; width: auto; height: auto; min-height: 0; padding: 7px 14px; line-height: 1.2; }
+.wp-who { display: flex; align-items: center; gap: 10px; padding: 10px 0; } .wp-who .md-t { flex: 1; min-width: 0; }
+.cm-sec { display: grid; gap: 10px; padding: 6px 0 24px; } .cm-sec h3 { font-size: .95rem; margin: 6px 0 0; }
+.cm-r { display: flex; gap: 10px; align-items: flex-start; } .cm-r > div { min-width: 0; display: grid; } .cm-r b { font-size: .85rem; } .cm-r b small { font-weight: 400; opacity: .6; margin-left: 6px; } .cm-r span { overflow-wrap: anywhere; }
+.cm-in { display: flex; gap: 8px; } .cm-in input { flex: 1; min-width: 0; border-radius: 99px; border: 1.5px solid rgba(128,128,128,.35); background: var(--panel); color: inherit; padding: 9px 14px; font: inherit; } .cm-in button { border-radius: 99px; padding: 0 16px; background: var(--accent); color: var(--accent-fg); font-weight: 600; }

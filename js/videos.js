@@ -62,8 +62,8 @@ function vShare(it) {
 }
 async function watchVideo(first, list, reopen) {
   await vxLoad(); const slot = h("div", { class: "gv-slot" }, h("div", { class: "gv-load", hidden: true }, "Cargando…"));
-  const title = h("h2", { class: "wp-t" }), who = h("div", { class: "wp-who" }), more = h("div", { class: "wp-more" }), mh = h("h3", { class: "wp-h" }, "Más videos"), acts = h("div", { class: "wp-acts" });
-  const ov = h("div", { class: "sk-ed md-wp gv-wp" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Minimizar", onclick: closeOverlay }, icon("down")), h("span", { class: "stc-n" }, "Video")), slot, h("div", { class: "wp-body" }, title, who, acts, mh, more));
+  const cms = h("div", { class: "cm-sec" }), title = h("h2", { class: "wp-t" }), who = h("div", { class: "wp-who" }), more = h("div", { class: "wp-more" }), mh = h("h3", { class: "wp-h" }, "Más videos"), acts = h("div", { class: "wp-acts" });
+  const ov = h("div", { class: "sk-ed md-wp gv-wp" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Minimizar", onclick: closeOverlay }, icon("down")), h("span", { class: "stc-n" }, "Video")), slot, h("div", { class: "wp-body" }, title, who, acts, cms, mh, more));
   let cur = null;
   const paintInfo = (it) => {
     cur = it; title.textContent = it.name || "Video"; const mine = it.uid === S.me.id, subd = !!VX.subs[it.uid];
@@ -71,6 +71,7 @@ async function watchVideo(first, list, reopen) {
     who.replaceChildren(mdAv(it), h("div", { class: "md-t" }, h("b", null, mdWho(it)), h("span", null, mdAgo(it.ts) + (it.dur ? " · " + mdFmt(it.dur) : ""))), sb);
     const lk = h("button", { class: "wp-a" + (VX.fav[vKey(it)] ? " on" : ""), type: "button", onclick: async () => { if (!S.hubOk) return toast("Sin conexión con el servidor."); await vLike(it, !VX.fav[vKey(it)]); paintInfo(it); } }, ico("star"), h("span", null, VX.fav[vKey(it)] ? "En favoritos" : "Favorito"), it.lk ? h("small", null, it.lk) : null);
     acts.replaceChildren(lk, h("button", { class: "wp-a", type: "button", onclick: () => vShare(it) }, ico("share"), h("span", null, "Compartir")));
+    vComments(cms, it);
     const others = (list || []).filter((x) => vKey(x) !== vKey(it)); mh.hidden = !others.length;
     more.replaceChildren(...others.map((x) => h("button", { class: "wp-r", type: "button", onclick: () => { gvPlay(x, list); paintInfo(x); } }, h("div", { class: "wp-rt" }, x.poster ? h("img", { alt: "", src: "data:image/jpeg;base64," + x.poster }) : null, x.dur ? h("em", null, mdFmt(x.dur)) : null), h("div", { class: "md-t" }, h("b", null, x.name || "Video"), h("span", null, mdWho(x) + " · " + mdAgo(x.ts))))));
   };
@@ -136,4 +137,14 @@ function vidForm(file) {
     } catch (e) { busy = false; if (S.ov) S.ov.lock = false; busyL.hidden = true; toast(e && e.message === "largo" ? "El video pesa demasiado. Elige uno más corto." : "No se pudo preparar el video."); }
   } }, "Subir");
   openOverlay(h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: () => { if (!busy) closeOverlay(); } }, icon("close")), h("span", { class: "stc-n" }, "Nuevo video")), h("div", { class: "sk-body pk" }, h("div", { class: "song-n" }, ico("video"), h("b", null, clean(file.name, 60))), tIn, ok), busyL));
+}
+
+/* comentarios (los guarda el servidor, asi los ven todos) */
+async function vComments(box, it) {
+  const tok = (box._t = (box._t || 0) + 1), head = h("h3", null, "Comentarios"), list = h("div", { class: "cm-sec", style: "padding:0" }), inp = h("input", { id: "cm-in", type: "text", maxlength: 300, placeholder: "Escribe un comentario", "aria-label": "Comentario" });
+  const paint = (l) => { if (box._t !== tok) return; head.textContent = "Comentarios" + (l.length ? " (" + l.length + ")" : ""); list.replaceChildren(...(l.length ? l.slice().reverse().map((c) => { const mine = c.u === S.me.id, ct = S.contacts[c.u]; return h("div", { class: "cm-r" }, avatarEl(mine ? S.me : ct || { name: c.n, id: c.u }, "av sm"), h("div", null, h("b", null, mine ? "Tú" : ct ? fullName(ct) : c.n, h("small", null, mdAgo(c.ts))), h("span", null, c.t)), mine || it.uid === S.me.id ? h("button", { class: "md-mo", type: "button", "aria-label": "Borrar comentario", onclick: async () => { paint((await hubReq({ t: "cdel", uid: it.uid, id: it.id, ts: c.ts })) || l); } }, icon("trash")) : null); }) : [h("p", { class: "md-empty", style: "padding:6px 0" }, "Sé el primero en comentar.")]));  };
+  const send = async () => { const tx = inp.value.trim(); if (!tx) return; if (!S.hubOk) return toast("Sin conexión con el servidor."); inp.value = ""; const r = await hubReq({ t: "cput", uid: it.uid, id: it.id, text: tx }); if (Array.isArray(r)) paint(r); else toast("No se pudo comentar."); };
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+  box.replaceChildren(head, h("div", { class: "cm-in" }, inp, h("button", { type: "button", onclick: send }, "Enviar")), list);
+  const l = await hubReq({ t: "clist", uid: it.uid, id: it.id }); paint(Array.isArray(l) ? l : []);
 }

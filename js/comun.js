@@ -1,3 +1,5 @@
+/* append/prepend/replaceChildren ignoran null, undefined y false (si no, aparece el texto "null") */
+["append", "prepend", "replaceChildren"].forEach((n) => { const o = Element.prototype[n]; Element.prototype[n] = function (...a) { return o.apply(this, a.flat(2).filter((x) => x != null && x !== false)); }; });
 /* ===== utilidades comunes ===== */
 const $ = (id) => document.getElementById(id);
 function h(tag, props, ...kids) {
