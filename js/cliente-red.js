@@ -293,7 +293,7 @@ async function applyPayload(env, c, p) {
     if (p.k === "voice" && (typeof p.data !== "string" || p.data.length > 1500000)) return;
     if (env.g && !S.groups[env.g]) return;
     const ch = ensureChat(cid); if (ch.arch && !ch.mute) { ch.arch = false; persist.chats(); }
-    const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: p.data, w: p.w, h: p.h, dur: p.k === "voice" || p.k === "video" ? Math.min(+p.dur || 0, 600) : undefined, wave: p.k === "voice" && Array.isArray(p.wave) ? p.wave.slice(0, 60).map((x) => Math.max(0, Math.min(100, +x || 0))) : undefined, via: p.k === "share" ? clean(p.via, 60) : undefined, rp: validRp(p.rp), lat: p.k === "loc" ? +p.lat : undefined, lon: p.k === "loc" ? +p.lon : undefined, rs: 0, snd: stk ? stk.snd : undefined, aud: stk ? stk.aud : undefined, shape: stk ? stk.shape : undefined, border: stk ? stk.border : undefined, spk: stk ? stk.spk : undefined, poster: stk ? stk.poster : p.k === "video" ? p.poster || "" : undefined, tmp: ["text", "img", "voice", "video"].includes(p.k) && p.tmp ? 1 : 0 });
+    const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: p.data, w: p.w, h: p.h, dur: p.k === "voice" || p.k === "video" ? Math.min(+p.dur || 0, 600) : undefined, wave: p.k === "voice" && Array.isArray(p.wave) ? p.wave.slice(0, 60).map((x) => Math.max(0, Math.min(100, +x || 0))) : undefined, via: p.k === "share" ? clean(p.via, 60) : undefined, gid: p.k === "share" && typeof p.gid === "string" && p.gid.length < 64 ? p.gid : undefined, gname: p.k === "share" && p.gid ? clean(p.gname, 40) : undefined, rp: validRp(p.rp), lat: p.k === "loc" ? +p.lat : undefined, lon: p.k === "loc" ? +p.lon : undefined, rs: 0, snd: stk ? stk.snd : undefined, aud: stk ? stk.aud : undefined, shape: stk ? stk.shape : undefined, border: stk ? stk.border : undefined, spk: stk ? stk.spk : undefined, poster: stk ? stk.poster : p.k === "video" ? p.poster || "" : undefined, tmp: ["text", "img", "voice", "video"].includes(p.k) && p.tmp ? 1 : 0 });
     if (!isNew) return;
     if (S.view === "chat" && S.param === cid && document.visibilityState === "visible") markRead(cid);
     else { ch.unread = (ch.unread || 0) + 1; persist.chats(); sendReceipts(cid, [env.id], "d"); notifyNew(cid, c); }
@@ -312,21 +312,25 @@ async function applyPayload(env, c, p) {
     if (!g.members.some((m) => m.id === S.me.id)) return;
     const members = [];
     for (const mc of g.members) { const cc = mc.id === S.me.id ? { id: S.me.id } : await ensureContact(mc, { stranger: true }); if (cc) members.push(cardOf(mc.id === S.me.id ? S.me : cc)); }
-    const isNew = !S.groups[g.id];
-    S.groups[g.id] = { id: g.id, name: clean(g.name, 40) || "Grupo", creator: g.creator, key: isNew ? g.key : S.groups[g.id].key, members, ts: Date.now(), avatar: validGAv(g.avatar) ? g.avatar : (isNew ? "" : S.groups[g.id].avatar || "") };
+    const old = S.groups[g.id], isNew = !old, ids = members.map((m) => m.id);
+    if (old) { const adm = gAdmin(old, env.from); if (!(adm || ((old.addBy || "all") === "all" && old.members.some((m) => m.id === env.from)))) return; if (!adm) { old.members.forEach((m) => { if (!ids.includes(m.id)) members.push(m); }); } }
+    const pAdm = (Array.isArray(g.admins) ? g.admins : []).filter((i) => typeof i === "string" && ids.includes(i) && i !== g.creator);
+    S.groups[g.id] = { id: g.id, name: old && !gAdmin(old, env.from) ? old.name : clean(g.name, 40) || "Grupo", creator: old ? old.creator : g.creator, key: isNew ? g.key : old.key, members, ts: Date.now(), avatar: old && !gAdmin(old, env.from) ? old.avatar || "" : validGAv(g.avatar) ? g.avatar : (isNew ? "" : old.avatar || ""), admins: old && !gAdmin(old, env.from) ? old.admins || [] : pAdm, addBy: old && !gAdmin(old, env.from) ? old.addBy || "all" : g.addBy === "admins" ? "admins" : "all", reqs: old ? old.reqs : undefined };
     ensureChat("g:" + g.id); if (isNew) sysMsg("g:" + g.id, fullName(c) + " te añadió al grupo");
     persist.groups(); persist.chats(); retryParked(); refreshUI(); return;
   }
   if (p.k === "gedit") {
-    const g = S.groups[p.g]; if (!g || env.from !== g.creator) return;
+    const g = S.groups[p.g]; if (!g || !gAdmin(g, env.from)) return;
     const nm = clean(p.name, 40), av = validGAv(p.avatar) ? p.avatar : "";
     if (nm && nm !== g.name) { g.name = nm; sysMsg("g:" + g.id, fullName(c) + " cambió el nombre del grupo a “" + nm + "”"); }
     if (av !== (g.avatar || "")) { g.avatar = av; sysMsg("g:" + g.id, fullName(c) + (av ? " cambió la foto del grupo" : " quitó la foto del grupo")); }
     persist.groups(); persist.chats(); refreshUI(); if (S.view === "profile" && S.param && S.param.id === g.id) renderProfile(S.param); return;
   }
+  if (p.k === "gupd") { await gupdHandle(env, c, p); return; }
+  if (p.k === "greq") { await greqHandle(env, c, p); return; }
   if (p.k === "gleave") {
     const g = S.groups[p.g]; if (!g) return;
-    g.members = g.members.filter((m) => m.id !== env.from); persist.groups(); sysMsg("g:" + p.g, fullName(c) + " salió del grupo"); refreshUI();
+    g.members = g.members.filter((m) => m.id !== env.from); g.admins = (g.admins || []).filter((i) => i !== env.from); persist.groups(); sysMsg("g:" + p.g, fullName(c) + " salió del grupo"); refreshUI();
   }
 }
 function applyProf(uid, p) {

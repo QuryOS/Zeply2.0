@@ -56,7 +56,7 @@ function peekChat(cid) {
   card.onclick = () => { openIt = true; closeOverlay(); };
   const ov = h("div", { class: "peek", onclick: (e) => { if (e.target === ov) closeOverlay(); } }, card, peekActions(cid, () => closeOverlay()));
   openOverlay(ov, () => { if (openIt) setTimeout(() => go("chat", cid), 0); });
-  body.scrollTop = body.scrollHeight;
+  const toEnd = () => { body.scrollTop = body.scrollHeight; }; toEnd(); requestAnimationFrame(toEnd); [80, 200, 450, 900].forEach((t) => setTimeout(toEnd, t)); body.addEventListener("load", toEnd, true);
 }
 
 /* ---------- video en el chat ---------- */

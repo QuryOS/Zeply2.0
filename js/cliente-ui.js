@@ -30,7 +30,7 @@ function sheet(items) {
     } }, h("div", { class: "mid" }, h("div", { class: "t" }, it.label))))));
   document.body.append(ov);
 }
-function lightbox(src) { const l = h("div", { class: "lightbox", onclick: () => closeOverlay() }, h("img", { src, alt: "Foto" })); openOverlay(l); }
+function lightbox(src) { zoomView(src); }
 function pickImage(cb) {
   const i = h("input", { type: "file", accept: "image/*", style: "display:none" }); document.body.append(i);
   i.onchange = () => { if (i.files[0]) cb(i.files[0]); i.remove(); }; i.click();
@@ -358,13 +358,13 @@ async function createGroup(name, ids) {
   const gid = rid(), members = [cardOf(S.me), ...ids.map((i) => cardOf(S.contacts[i]))];
   S.groups[gid] = { id: gid, name, creator: S.me.id, key: newGroupKeyB64(), members, ts: Date.now() };
   ensureChat("g:" + gid); sysMsg("g:" + gid, "Creaste el grupo “" + name + "”"); persist.groups();
-  await inviteAll(gid, ids); return gid;
+  inviteAll(gid, ids); return gid;
 }
-const groupPayload = (g) => ({ k: "ginv", g: { id: g.id, name: g.name, creator: g.creator, key: g.key, members: g.members, avatar: g.avatar || "" } });
+const groupPayload = (g) => ({ k: "ginv", g: { id: g.id, name: g.name, creator: g.creator, key: g.key, members: g.members, avatar: g.avatar || "", admins: g.admins || [], addBy: g.addBy || "all" } });
 const validGAv = (s) => typeof s === "string" && s.length < 24000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(s);
 /* el creador cambia nombre o foto y todos los miembros lo reciben */
 async function groupEdit(gid, ch) {
-  const g = S.groups[gid]; if (!g || g.creator !== S.me.id) return;
+  const g = S.groups[gid]; if (!g || !gAdmin(g, S.me.id)) return;
   if (ch.name && clean(ch.name, 40) && clean(ch.name, 40) !== g.name) { g.name = clean(ch.name, 40); sysMsg("g:" + gid, "Cambiaste el nombre del grupo a “" + g.name + "”"); }
   if (ch.avatar !== undefined && (ch.avatar === "" || validGAv(ch.avatar)) && ch.avatar !== (g.avatar || "")) { g.avatar = ch.avatar; sysMsg("g:" + gid, ch.avatar ? "Cambiaste la foto del grupo" : "Quitaste la foto del grupo"); }
   persist.groups(); persist.chats(); refreshUI();
@@ -379,11 +379,11 @@ function groupRename(g) {
 function groupPhoto(g) {
   pickImage(async (f) => { const d = await cropImage(f, { aspect: 1, out: [320, 320], q: 0.8, max: 60000, round: true, title: "Foto del grupo" }); if (!d) return; const t = await thumbOf(d, 128, 0.7); if (!validGAv(t)) return toast("La foto es muy pesada."); await groupEdit(g.id, { avatar: t }); S.view === "profile" && renderProfile(S.param); });
 }
-async function inviteAll(gid, uids) { for (const uid of uids) await sendRaw(uid, groupPayload(S.groups[gid])); }
+async function inviteAll(gid, uids) { const pl = groupPayload(S.groups[gid]); await Promise.all(uids.map((uid) => sendRaw(uid, pl).catch(() => {}))); }
 async function addMembers(gid, ids) {
   const g = S.groups[gid]; ids.forEach((i) => g.members.push(cardOf(S.contacts[i]))); persist.groups();
   sysMsg("g:" + gid, "Añadiste a " + ids.map((i) => fullName(S.contacts[i])).join(", "));
-  await inviteAll(gid, g.members.map((m) => m.id).filter((i) => i !== S.me.id));
+  refreshUI(); inviteAll(gid, g.members.map((m) => m.id).filter((i) => i !== S.me.id));
 }
 async function leaveGroup(gid) {
   const g = S.groups[gid]; if (!g) return;
@@ -407,15 +407,7 @@ function renderProfile(p) {
   }
   if (p.t === "g") {
     const g = S.groups[p.id]; if (!g) return back();
-    const me = g.creator === S.me.id;
-    v.append(bar("Grupo"), h("div", { class: "scroll" }, h("div", { class: "form" }, h("div", { style: "display:flex;gap:14px;align-items:center" }, avatarEl({ id: g.id, name: g.name, avatar: g.avatar }, "av"), h("div", null, h("h2", { style: "margin:0" }, g.name), h("div", { class: "hint" }, g.members.length + " miembros"))),
-      h("div", { class: "panel", style: "padding:4px 0" }, g.members.map((m) => h("div", { class: "row", style: "cursor:default" }, avatarEl(m, "av sm"), h("div", { class: "mid" }, h("div", { class: "t" }, m.id === S.me.id ? "Tú" : fullName(S.contacts[m.id] || m)), h("div", { class: "s" }, m.id === g.creator ? "Creador" : m.number || ""))))),
-      me ? h("button", { class: "btn ghost", onclick: () => go("group", { add: g.id }) }, "Añadir miembros") : null,
-      me ? h("button", { class: "btn ghost", onclick: () => groupRename(g) }, "Cambiar nombre") : null,
-      me ? h("button", { class: "btn ghost", onclick: () => groupPhoto(g) }, "Cambiar foto") : null,
-      me && g.avatar ? h("button", { class: "btn ghost", onclick: () => groupEdit(g.id, { avatar: "" }).then(() => renderProfile(S.param)) }, "Quitar foto") : null,
-      h("button", { class: "btn danger", onclick: (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Toca otra vez para salir"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Salir del grupo"; }, 3000); return; } leaveGroup(g.id).then(() => render("list")); } }, "Salir del grupo"))));
-    return;
+    groupInfo(v, g, bar); return;
   }
   if (p.t === "me") return profileFB(S.me, true);
   /* editar mi perfil */

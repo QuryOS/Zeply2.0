@@ -128,7 +128,7 @@ function sharePick(text, via) {
     h("div", { class: "sk-body pk" }, rows.length ? rows.map(([cid, av, nm]) => h("button", { class: "pick-row", type: "button", onclick: () => send(cid) }, av, h("span", null, nm))) : h("p", { class: "hint" }, "Aún no tienes chats.")));
   openOverlay(ov);
 }
-function shareBubble(m, b) { b.append(h("div", { class: "shr" }, h("div", { class: "shr-h" }, icon("share"), "Publicación de " + (m.via || "alguien")), h("div", { class: "shr-t" }, linkify(m.text)))); b.classList.add("shb"); }
+function shareBubble(m, b) { if (m.gid) return gJoinCard(m, b); b.append(h("div", { class: "shr" }, h("div", { class: "shr-h" }, icon("share"), "Publicación de " + (m.via || "alguien")), h("div", { class: "shr-t" }, linkify(m.text)))); b.classList.add("shb"); }
 
 /* ---------- perfil publico: cualquiera que abra tu perfil recibe lo marcado como Publico ---------- */
 const PQ = {};
@@ -197,11 +197,11 @@ function attachPreview(cid, file, tmp, presetCap) {
   if (!isImg && !isVid && file.size > 500 * 1024) { toast("Los archivos pueden pesar hasta 500 KB."); return; }
   const url = isImg || isVid ? URL.createObjectURL(file) : "";
   const cap = h("input", { type: "text", id: "pv-cap", placeholder: "Añade un comentario", maxlength: 300, value: presetCap || "", autocomplete: "off", "aria-label": "Comentario" });
-  let sent = false;
-  const go_ = () => { if (sent) return; sent = true; const c = cap.value.trim(); closeOverlay(); attach(cid, file, tmp, c); };
+  let sent = false, cur = file;
+  const go_ = () => { if (sent) return; sent = true; const c = cap.value.trim(); closeOverlay(); attach(cid, cur, tmp, c); };
   const media = isImg ? h("img", { class: "pv-m", src: url, alt: "Vista previa" }) : isVid ? h("video", { class: "pv-m", src: url, controls: true, playsinline: true, muted: true }) : h("div", { class: "pv-f" }, ico("file"), h("b", null, clean(file.name, 80)), h("span", { class: "hint" }, fmtSize(file.size)));
   cap.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go_(); } };
-  const ov = h("div", { class: "sk-ed pv" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cancelar", onclick: closeOverlay }, icon("close")), tmp ? h("span", { class: "pv-tmp" }, ico("timer")) : null),
+  const ov = h("div", { class: "sk-ed pv" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cancelar", onclick: closeOverlay }, icon("close")), tmp ? h("span", { class: "pv-tmp" }, ico("timer")) : null, isImg ? h("button", { class: "stc-x", style: "margin-left:auto", "aria-label": "Dibujar", onclick: () => photoEdit(cur, (f) => { cur = f; const u2 = URL.createObjectURL(f); media.src = u2; }) }, ico("pen")) : null),
     h("div", { class: "pv-body" }, media), h("div", { class: "pv-bar" }, isImg ? cap : h("div", { class: "pv-sp" }), h("button", { class: "ib send", type: "button", "aria-label": "Enviar", onclick: go_ }, icon("send"))));
   openOverlay(ov, () => { if (url) URL.revokeObjectURL(url); });
 }

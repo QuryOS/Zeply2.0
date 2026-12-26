@@ -58,9 +58,20 @@ if (!ZP_OLD) {
   addEventListener("appinstalled", () => { installEv = null; try { if (typeof paintList === "function" && S.view === "list") paintList(); } catch (x) {} });
 }
 /* ventana para instalar: sale en la direccion nueva mientras la app no este instalada */
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+Object.assign(ICON, { shareios: '<svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>', plusbox: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>' });
 async function installPopup() {
   if (ZP_OLD || isStandalone() || S.instAsked) return; S.instAsked = true;
   const no = await KV.get("installNo"); if (no && Date.now() - no < 86400000) return;
+  if (isIOS()) {
+    const step = (ic, t) => h("div", { style: "display:flex;gap:10px;align-items:center" }, h("span", { style: "font-size:1.5rem;color:var(--accent);display:inline-flex" }, ico(ic)), h("span", null, t));
+    const el2 = h("div", { class: "sheet", style: "align-items:center;z-index:80" }, h("div", { style: "border-radius:18px;padding:20px 18px;display:grid;gap:12px;width:min(92%,380px)" },
+      h("img", { src: "icons/icon-192.png", width: 64, height: 64, alt: "Zeply", style: "border-radius:16px;justify-self:center" }),
+      h("h3", { style: "margin:0;text-align:center" }, "Instala Zeply en tu iPhone"),
+      step("shareios", "Toca Compartir, abajo en Safari."), step("plusbox", "Elige Agregar a inicio."), step("check", "Abre Zeply desde el icono. Ahí podrás activar los avisos."),
+      h("button", { class: "btn", type: "button", onclick: () => { KV.set("installNo", Date.now()); el2.remove(); } }, "Entendido")));
+    document.body.append(el2); return;
+  }
   const note = h("p", { class: "hint", style: "text-align:center", hidden: true });
   const close = (snooze) => { if (snooze) KV.set("installNo", Date.now()); el.remove(); };
   const go = h("button", { class: "btn", type: "button" }, "Instalar Zeply");
