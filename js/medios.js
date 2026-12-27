@@ -8,7 +8,7 @@ async function mdLoad() { const d = (await KV.get("md")) || {}; MD.mine = d.mine
 const mdSave = () => KV.set("md", { mine: MD.mine, from: MD.from });
 
 /* lo que se envia a los contactos: una cancion es solo su ficha y la clave; el archivo cifrado vive en el servidor */
-const mdPayload = (x) => ((x.kind === "song" || x.kind === "video") && x.hub ? { k: "pitem", kind: x.kind, poster: x.poster || "", id: x.id, ts: x.ts, mime: x.mime, name: x.name, text: x.text, dur: x.dur, n: x.n, size: x.size, mk: x.mk, hub: 1, cover: x.cover || "", gn: x.gn || "" } : pfPayload(x));
+const mdPayload = (x) => ((x.kind === "song" || x.kind === "video") && x.hub ? { k: "pitem", kind: x.kind, poster: x.poster || "", id: x.id, ts: x.ts, mime: x.mime, name: x.name, text: x.text, dur: x.dur, n: x.n, size: x.size, mk: x.mk, hub: 1, cover: x.cover || "", gn: x.gn || "", link: x.link || "", purl: x.purl || "" } : pfPayload(x));
 async function mdAddSong(o) {
   if (MD.mine.filter((x) => x.kind === "song").length >= MD_MAX.song) { toast("Máximo " + MD_MAX.song + " canciones. Borra alguna."); return false; }
   const id = o.id || rid(), raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -22,7 +22,7 @@ async function mdAddSong(o) {
 async function mdUpload(x) {
   const enc = await KV.get("mdu:" + x.id); if (!enc) return false;
   for (let i = 0; i < x.n; i++) {
-    const r = await hubReq({ t: "bput", id: x.id, i, n: x.n, d: enc.slice(i * 600000, (i + 1) * 600000), meta: i === 0 ? { mime: x.mime, name: x.name, text: x.text, dur: x.dur, cover: x.cover || "", gn: x.gn || "", kind: x.kind, poster: x.poster || "" } : undefined, to: 45000 });
+    const r = await hubReq({ t: "bput", id: x.id, i, n: x.n, d: enc.slice(i * 600000, (i + 1) * 600000), meta: i === 0 ? { link: x.link || "", purl: x.purl || "", mime: x.mime, name: x.name, text: x.text, dur: x.dur, cover: x.cover || "", gn: x.gn || "", kind: x.kind, poster: x.poster || "" } : undefined, to: 45000 });
     if (!Array.isArray(r) || r[0] !== 1) return false; x.pct = Math.round(((i + 1) / x.n) * 100); MDV.refresh && MDV.refresh();
   }
   x.up = true; await KV.set("mdu:" + x.id, null); mdSave(); return true;
@@ -52,6 +52,12 @@ async function mdAddVideo(o) {
   MD.mine.push({ id, ts: Date.now(), kind: "video", hub: 1, mime: o.mime, name: clean(o.name, 60) || "Video", text: "", dur: Math.round(o.dur || 0), size: o.bytes.length, n, mk: toB64(raw), poster: o.poster || "", up: false, sent: false });
   mdSave(); mdReconcileSoon(); return true;
 }
+async function mdAddLink(o) {
+  if (MD.mine.filter((x) => x.kind === "video" && x.mime === "link").length >= 30) { toast("Máximo 30 videos por enlace. Borra alguno."); return false; }
+  const id = rid(); await KV.set("mdu:" + id, "x");
+  MD.mine.push({ id, ts: Date.now(), kind: "video", hub: 1, mime: "link", link: o.link, purl: o.purl || "", name: clean(o.name, 60) || "Video", text: "", dur: 0, size: 0, n: 1, mk: toB64(new Uint8Array(32)), poster: "", up: false, sent: false });
+  mdSave(); mdReconcileSoon(); return true;
+}
 /* canciones guardadas por una version anterior (con el audio dentro de la ficha) pasan al formato nuevo */
 async function mdMigrate() {
   for (const x of MD.mine.filter((y) => y.kind === "song" && !y.hub && y.data)) {
@@ -71,6 +77,12 @@ function mdSendAllTo(uid) { if (privAllows("media", uid)) MD.mine.filter((x) => 
 function mdHandle(env, p) {
   const u = env.from; if (!S.contacts[u]) return;
   if (p.k === "pitemdel") { if (MD.from[u] && MD.from[u].some((x) => x.id === p.id)) { MD.from[u] = MD.from[u].filter((x) => x.id !== p.id); mdSave(); MDV.refresh && MDV.refresh(); } return; }
+  if (p.kind === "video" && p.hub && p.mime === "link") {
+    if (typeof p.id !== "string" || p.id.length > 40 || !/^https:\/\/[^\s<>"']{4,400}$/.test(String(p.link || ""))) return;
+    const a = (MD.from[u] = MD.from[u] || []); if (a.some((x) => x.id === p.id)) return;
+    a.push({ id: p.id, ts: Math.min(+p.ts || Date.now(), Date.now()), kind: "video", hub: 1, mime: "link", link: String(p.link), purl: /^https:\/\/[^\s<>"']{4,300}$/.test(String(p.purl || "")) ? String(p.purl) : "", name: clean(p.name, 60), text: "", dur: 0, n: 1, size: 0, mk: p.mk, poster: "" });
+    mdSave(); MDV.refresh && MDV.refresh(); return;
+  }
   if (p.kind === "video" && p.hub) {
     if (typeof p.id !== "string" || p.id.length > 40 || !/^video\/(webm|mp4)$/.test(p.mime) || typeof p.mk !== "string" || p.mk.length !== 44 || !(p.n >= 1 && p.n <= 16) || String(p.poster || "").length > 40000) return;
     const a = (MD.from[u] = MD.from[u] || []); if (a.some((x) => x.id === p.id)) return;
