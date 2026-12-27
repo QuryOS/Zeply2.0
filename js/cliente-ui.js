@@ -118,6 +118,7 @@ function renderAuth() {
   upd(); check();
   if (!ZP_OLD && !S.welcomed) { S.welcomed = true; welcomeBack(); }
   if (!ZP_OLD && S.me && !legalOk()) setTimeout(() => { if (!legalOk()) legalGate(); }, 600);
+  if (!ZP_OLD && S.me) setTimeout(nyInit, 2500);
 }
 
 /* indicador de senal tipo wifi: nivel 0 a 3 */
