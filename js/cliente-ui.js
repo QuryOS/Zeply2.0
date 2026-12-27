@@ -83,7 +83,8 @@ function renderAuth() {
   const btn = h("button", { class: "btn", type: "button", disabled: true }, "Crear cuenta");
   const inp = (id, label, key, attrs) => h("label", { class: "field", for: id }, label, h(attrs && attrs.tag === "textarea" ? "textarea" : "input", Object.assign({ id, type: "text", value: D[key], maxlength: 40, oninput: (e) => { D[key] = e.target.value; upd(); } }, attrs || {})));
   const setSala = (s, t) => { sala.dataset.s = s; const [l, lab] = sigOf[s] || sigOf.wait; sala.textContent = ""; sala.append(signal(l, t || lab)); upd(); };
-  const upd = () => (btn.disabled = sala.dataset.s !== "on" || !clean(D.name) || !clean(D.surname));
+  const agree = h("label", { class: "lg-chk" }, h("input", { id: "a-terms", type: "checkbox", onchange: () => upd() }), h("span", null, "Acepto los ", h("button", { type: "button", class: "lnk", onclick: (e) => { e.preventDefault(); legalView("terms"); } }, "Términos"), " y la ", h("button", { type: "button", class: "lnk", onclick: (e) => { e.preventDefault(); legalView("privacy"); } }, "Política de privacidad"), "."));
+  const upd = () => (btn.disabled = sala.dataset.s !== "on" || !clean(D.name) || !clean(D.surname) || !agree.querySelector("input").checked);
   let seq = 0;
   const check = async () => { const code = slug(room.value); if (!code) return setSala("off"); const s = ++seq; if (sala.dataset.s !== "on") setSala("wait", "Buscando…"); const info = await probeRoom(code); if (s !== seq || S.view !== "auth") return; setSala(info ? "on" : "off", info ? "Servidor abierto" : "Servidor no encontrado"); };
   const poll = setInterval(() => { if (S.view !== "auth") clearInterval(poll); else check(); }, 15000);
@@ -91,7 +92,7 @@ function renderAuth() {
     btn.disabled = true; btn.textContent = "Creando cuenta…"; err.hidden = true;
     try {
       const idn = await genIdentity(), code = slug(room.value);
-      S.me = { id: idn.id, name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar, avatarHd: D.avatarHd || "", cover: D.cover, birth: clean(D.birth, 12), city: clean(D.city, 40), bio: clean(D.bio, 300), room: code, pubEnc: idn.pubEnc, pubSig: idn.pubSig, number: "", created: Date.now() };
+      S.me = { id: idn.id, name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar, avatarHd: D.avatarHd || "", cover: D.cover, birth: clean(D.birth, 12), city: clean(D.city, 40), bio: clean(D.bio, 300), room: code, pubEnc: idn.pubEnc, pubSig: idn.pubSig, number: "", terms: { v: LEGAL.v, ts: Date.now() }, created: Date.now() };
       S.keys = idn.keys; S.room = code; await KV.set("keys", idn.keys); await persist.me(); startNet();
       for (let i = 0; i < 80 && !S.me.number; i++) await sleep(250);
       if (!S.me.number) throw new Error("sin servidor");
@@ -112,10 +113,11 @@ function renderAuth() {
       inp("a-name", "Nombre", "name", { autocomplete: "given-name", maxlength: 30 }), inp("a-surname", "Apellido", "surname", { autocomplete: "family-name", maxlength: 30 }),
       h("details", null, h("summary", { class: "hint", style: "cursor:pointer;padding:6px 0" }, "Más datos (opcional)"),
         h("div", { style: "display:grid;gap:12px;margin-top:10px" }, inp("a-birth", "Fecha de nacimiento", "birth", { type: "date", maxlength: 12 }), inp("a-city", "Ciudad", "city"), inp("a-bio", "Sobre mí", "bio", { tag: "textarea", maxlength: 300, rows: 3 }))),
-      err, btn, h("p", { class: "hint" }, "Se te asignará un número de teléfono falso para que te encuentren, además de tu nombre."),
+      err, agree, btn, h("p", { class: "hint" }, "Se te asignará un número de teléfono falso para que te encuentren, además de tu nombre."),
       ZP_OLD || location.hash === "#migrar" ? null : h("div", { style: "margin-top:6px" }, mig()))));
   upd(); check();
   if (!ZP_OLD && !S.welcomed) { S.welcomed = true; welcomeBack(); }
+  if (!ZP_OLD && S.me && !legalOk()) setTimeout(() => { if (!legalOk()) legalGate(); }, 600);
 }
 
 /* indicador de senal tipo wifi: nivel 0 a 3 */

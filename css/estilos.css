@@ -748,3 +748,20 @@ body.has-mini .gv-box.mini:not([style*="left: "]) { left: 10px; }
 
 .gv-fr { width: 100%; height: 100%; border: 0; background: #000; display: block; } .gv-box.mini .gv-fr { pointer-events: none; } .gv-box.fr .gv-b.c { display: none; }
 .vl-n { font-size: .82rem; opacity: .7; margin: 0; min-height: 1.1em; } a.wp-a { color: inherit; text-decoration: none; }
+
+/* tienda: etiquetas, estrellas, resenas y recomendaciones */
+.cat-chips, .pv-tags { display: flex; flex-wrap: wrap; gap: 6px; } .pv-tags { padding: 4px 0; } .cat-c { padding: 6px 12px; border-radius: 99px; background: rgba(128,128,128,.18); font-size: .82rem; color: inherit; } .cat-c.on { background: var(--accent); color: var(--accent-fg); }
+.stars { display: inline-flex; gap: 1px; vertical-align: middle; } .stars .st, .rv-pick .st { color: rgba(128,128,128,.45); display: inline-grid; } .stars .st .ico svg { width: 15px; height: 15px; } .stars.big .st .ico svg { width: 22px; height: 22px; }
+.st.on, .st.half { color: #f5a623; } .st.on .ico svg, .st.half .ico svg { fill: currentColor; } .st.half { opacity: .7; }
+.rv-l { display: flex; align-items: center; gap: 5px; padding: 0 10px; } .rv-l small { opacity: .7; } .prod .rv-l { padding: 0 10px; }
+.rv-sum { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; } .rv-n { font-size: 1.8rem; } .rv-sum small { opacity: .7; }
+.rv-me { display: flex; align-items: center; gap: 10px; padding: 4px 0 8px; } .rv-pick { display: flex; gap: 2px; } .rv-pick .st { padding: 4px; } .rv-pick .st .ico svg { width: 30px; height: 30px; }
+.pv-h { margin: 18px 0 6px; font-size: 1rem; } .pv-sel { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 0; color: inherit; } .pv-sel div { display: grid; } .pv-sel span { font-size: .8rem; opacity: .65; }
+.pv-row { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; } .prod.rec { flex: none; width: 140px; scroll-snap-align: start; } .prod.rec small { padding: 0 10px; opacity: .6; font-size: .75rem; }
+.zv-lk { position: absolute; left: 12px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 99px; background: rgba(0,0,0,.55); color: #fff; font-weight: 700; } .zv-lk .ico svg { width: 22px; height: 22px; } .zv-lk.on { color: #ff6b7b; } .zv-lk.on .ico svg { fill: currentColor; }
+
+/* emojis de reaccion y textos legales */
+.rxi img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; } .rxi.txt { align-items: center; justify-content: center; font-size: 1.5em; line-height: 1; } .rxchip .rxi.txt, .wp-ic .rxi.txt { font-size: 1em; }
+.legal section { margin-bottom: 14px; } .legal h3 { margin: 0 0 4px; font-size: .98rem; } .legal p { margin: 0; line-height: 1.5; opacity: .9; overflow-wrap: anywhere; }
+.lg-chk { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; font-size: .9rem; line-height: 1.4; } .lg-chk input { width: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--accent); } .lg-links { display: grid; gap: 8px; margin: 10px 0; }
+.lnk { color: var(--accent); text-decoration: underline; padding: 0; font: inherit; }

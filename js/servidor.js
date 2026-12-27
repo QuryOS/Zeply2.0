@@ -170,7 +170,7 @@ async function handle(conn, d) {
     if (!it) { send(conn, { t: "clist", rid: d.rid, list: [] }); return; }
     (async () => {
       const key = "cm:" + iu + ":" + ii; let l = (await KV.get(key)) || [];
-      if (d.t === "cput") { const tx = String(d.text || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300); if (tx && !(l.length && l[l.length - 1].u === m.id && Date.now() - l[l.length - 1].ts < 1500)) { l.push({ u: m.id, n: (me.name + " " + (me.surname || "")).trim().slice(0, 60), t: tx, ts: Date.now() }); if (l.length > 150) l = l.slice(-150); await KV.set(key, l); } }
+      if (d.t === "cput") { const st = d.rv && [1, 2, 3, 4, 5].includes(+d.s) ? +d.s : 0; if (st) l = l.filter((c) => !(c.u === m.id && c.s)); const tx = String(d.text || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300); if ((tx || st) && !(l.length && l[l.length - 1].u === m.id && Date.now() - l[l.length - 1].ts < 1500)) { l.push(Object.assign({ u: m.id, n: (me.name + " " + (me.surname || "")).trim().slice(0, 60), t: tx, ts: Date.now() }, st ? { s: st } : {})); if (l.length > 150) l = l.slice(-150); await KV.set(key, l); } }
       if (d.t === "cdel") { const ts = +d.ts; const n0 = l.length; l = l.filter((c) => !(c.ts === ts && (c.u === m.id || iu === m.id))); if (l.length !== n0) await KV.set(key, l); }
       send(conn, { t: "clist", rid: d.rid, list: l.slice(-100) });
     })(); return;
@@ -193,6 +193,18 @@ async function handle(conn, d) {
       for (const id of ids) { const e = mp[id] || {}, rc = {}; Object.values(e).forEach((r) => (rc[r] = (rc[r] || 0) + 1)); const cm = (await KV.get("cm:" + ou + ":" + id)) || []; out.push({ id, rc, mr: e[m.id] || "", cc: cm.length }); }
       send(conn, { t: "rstat", rid: d.rid, list: out });
     })(); return;
+  }
+  if (d.t === "rvstat") {
+    const ou = String(d.uid || "").slice(0, 40); if (!ou || !users[ou]) return;
+    (async () => { const ids = (Array.isArray(d.ids) ? d.ids : []).slice(0, 60).map((x) => String(x).slice(0, 40)), out = [];
+      for (const id of ids) { const l = ((await KV.get("cm:" + ou + ":" + id)) || []).filter((c) => c.s); out.push({ id, n: l.length, avg: l.length ? Math.round((l.reduce((a, c) => a + c.s, 0) / l.length) * 10) / 10 : 0 }); }
+      send(conn, { t: "rvstat", rid: d.rid, list: out }); })(); return;
+  }
+  if (d.t === "accdel") {
+    const id = m.id; if (!id || !users[id]) return;
+    medMeta.filter((y) => y.uid === id).forEach(medDrop); medMeta = medMeta.filter((y) => y.uid !== id); KV.set("medmeta", medMeta);
+    pubs[id] = null; KV.set("pub:" + id, null); delete mail[id]; KV.set("mail:" + id, null); KV.set("plk:" + id, null); KV.set("wr:" + id, null);
+    delete users[id]; saveUsers(); send(conn, { t: "accdel", rid: d.rid, list: [1] }); delete online[id]; setTimeout(() => { try { conn.close(); } catch (e) {} }, 400); try { render(); } catch (e) {} return;
   }
   if (d.t === "mget") { (async () => { const it = await KV.get("med:" + String(d.uid || "").slice(0, 40) + ":" + String(d.id || "").slice(0, 40)); send(conn, { t: "mget", rid: d.rid, list: it ? [it] : [] }); })(); return; }
   if (d.t === "vis") { me.hide = !!d.hide; saveUsers(); return; }

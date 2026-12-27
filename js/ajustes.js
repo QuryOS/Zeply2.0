@@ -85,6 +85,7 @@ function renderSettings() {
     h("div", { class: "scroll set" }, h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Privacidad")), h("div", { class: "set-list" }, priv)),
       h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Efectos y música")), h("div", { class: "set-list" }, fx)),
       h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Actividad")), h("div", { class: "set-list" }, row("Avisos", pushState(), () => { if (typeof Notification !== "undefined" && Notification.permission === "default" && S.vapid) syncPush(true).then(() => renderSettings()); else toast(pushState() === "Activados" ? "Los avisos ya están activados." : pushState() === "Instala la app" ? "Instala Zeply con Compartir y Agregar a inicio." : "Actívalos desde los permisos del navegador."); }), tog("Mostrar cuando estoy en línea", "showOnline", true, () => hubSend({ t: "vis", hide: S.me.showOnline === false })), row("Mensajes que no pude abrir", (S.drops || []).length ? String((S.drops || []).length) : "Ninguno", dropsView))),
-      h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Cómo usar la aplicación")), how)));
+      h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Cómo usar la aplicación")), how),
+      h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Legal y datos")), h("div", { class: "set-list" }, legalRows(row)))));
   v.querySelector(".scroll").scrollTop = keep;
 }

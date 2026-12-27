@@ -3,29 +3,20 @@ const RX_ST = 'style="fill:%F;stroke:none"';
 const rxs = (f, body) => '<svg viewBox="0 0 24 24">' + body.replace(/%F/g, f) + "</svg>";
 const HEART = "M12 21s-7.5-4.6-9.5-9.2C1 8 3.2 4.5 6.7 4.5c2 0 3.5 1 5.3 3 1.8-2 3.3-3 5.3-3 3.5 0 5.7 3.5 4.2 7.3C19.5 16.4 12 21 12 21z";
 const THUMB = "M2 21h4V9H2v12zm20-11c0-1.1-.9-2-2-2h-6.3l1-4.6.03-.3c0-.4-.2-.8-.4-1.1L13.2 1 6.6 7.6C6.2 7.9 6 8.4 6 9v10c0 1.1.9 2 2 2h9c.8 0 1.5-.5 1.8-1.2l3-7c.1-.2.2-.5.2-.8v-2z";
-/* reacciones modernas: insignias redondas con degradado, brillo y detalle. Los degradados se definen una sola vez en el documento. */
-(function () {
-  const d = document.createElement("div"); d.setAttribute("aria-hidden", "true"); d.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
-  const g = (id, a, b, c) => '<radialGradient id="' + id + '" cx="35%" cy="28%" r="85%"><stop offset="0" stop-color="' + a + '"/><stop offset=".62" stop-color="' + b + '"/><stop offset="1" stop-color="' + c + '"/></radialGradient>';
-  d.innerHTML = '<svg width="0" height="0"><defs>' + g("rgY", "#fff0a0", "#ffc928", "#f09a10") + g("rgR", "#ff9b8a", "#ff4d3d", "#c9201a") + g("rgL", "#ff8aa0", "#f1315a", "#b8123a") + g("rgB", "#8fc8ff", "#2f86f5", "#1556c4") + g("rgG", "#c2cad6", "#7d8798", "#505a6b") + g("rgD", "#b86a86", "#8a1d47", "#4e0a26") + "</defs></svg>"; document.body.append(d);
-})();
-const rxF = (grad, inner) => '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" style="fill:url(#' + grad + ');stroke:none"/><ellipse cx="9" cy="6.2" rx="5.6" ry="3" style="fill:#fff;opacity:.32;stroke:none"/>' + inner + "</svg>";
-const W = "fill:#fff;stroke:none", K = "fill:none;stroke:#4a2a08;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round";
+/* reacciones con emojis de Noto (Google): animados al elegir, estaticos en las burbujas. Si no cargan, se usa el emoji del telefono. */
 const RX = {
-  like: { n: "Me gusta", svg: rxF("rgB", '<path style="' + W + '" transform="translate(4.6 4.4) scale(.64)" d="' + THUMB + '"/>') },
-  dislike: { n: "No me gusta", svg: rxF("rgG", '<path style="' + W + '" transform="translate(19.4 19.6) rotate(180) scale(.64)" d="' + THUMB + '"/>') },
-  love: { n: "Me encanta", svg: rxF("rgL", '<path style="' + W + '" transform="translate(4.7 5) scale(.6)" d="' + HEART + '"/>') },
-  haha: { n: "Me hace reír", svg: rxF("rgY", '<path d="M6.6 10q1.8-2.4 3.6 0M13.8 10q1.8-2.4 3.6 0" style="' + K + '"/><path d="M6.4 13h11.2a5.6 5.6 0 0 1-11.2 0z" style="fill:#5a1d12;stroke:none"/><path d="M9.2 17.3q2.8-2.1 5.6 0q-2.8 1.5-5.6 0z" style="fill:#ff7f8e;stroke:none"/><path d="M6.6 13.2h10.8" style="fill:none;stroke:#fff;stroke-width:1.3;stroke-linecap:round;opacity:.9"/>') },
-  cry: { n: "Me entristece", svg: rxF("rgY", '<ellipse cx="8.6" cy="10" rx="1.2" ry="1.5" style="fill:#4a2a08;stroke:none"/><ellipse cx="15.4" cy="10" rx="1.2" ry="1.5" style="fill:#4a2a08;stroke:none"/><path d="M8.4 17.4q3.6-3.4 7.2 0" style="' + K + '"/><path d="M7.3 12.2c.1 1.8-1.1 2.5-1.1 3.5a1.1 1.1 0 0 0 2.2 0c0-1-1.1-1.7-1.1-3.5z" style="fill:#5ec3ff;stroke:none"/>') },
-  angry: { n: "Me enoja", svg: rxF("rgR", '<path d="M6.4 8.2l4 1.7M17.6 8.2l-4 1.7" style="fill:none;stroke:#3b0d08;stroke-width:1.8;stroke-linecap:round"/><ellipse cx="8.8" cy="11.4" rx="1.2" ry="1.3" style="fill:#3b0d08;stroke:none"/><ellipse cx="15.2" cy="11.4" rx="1.2" ry="1.3" style="fill:#3b0d08;stroke:none"/><path d="M8.2 17q3.8-3 7.6 0" style="fill:none;stroke:#3b0d08;stroke-width:1.7;stroke-linecap:round"/>') },
-  broken: { n: "Corazón roto", svg: rxF("rgD", '<path style="' + W + '" transform="translate(4.7 5) scale(.6)" d="' + HEART + '"/><path d="M12.4 6.6l-1.9 3.3 2.6 1.7-2.1 4" style="fill:none;stroke:#8a1d47;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round"/>') },
+  like: { n: "Me gusta", e: "\u{1F44D}", cp: "1f44d" },
+  dislike: { n: "No me gusta", e: "\u{1F44E}", cp: "1f44e" },
+  love: { n: "Me encanta", e: "\u2764\uFE0F", cp: "2764_fe0f" },
+  haha: { n: "Me hace reír", e: "\u{1F602}", cp: "1f602" },
+  cry: { n: "Me entristece", e: "\u{1F622}", cp: "1f622" },
+  angry: { n: "Me enoja", e: "\u{1F621}", cp: "1f621" },
+  broken: { n: "Corazón roto", e: "\u{1F494}", cp: "1f494" },
 };
-Object.assign(ICON, {
-  reply: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h9a7 7 0 0 1 7 7v1"/></svg>',
-  copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>',
-  fwd: '<svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12h-9a7 7 0 0 0-7 7v1"/></svg>',
-});
-const rxIcon = (k) => { const s = document.createElement("span"); s.className = "rxi"; s.innerHTML = RX[k].svg; return s; };
+const rxIcon = (k, anim) => {
+  const x = RX[k], sp = document.createElement("span"); sp.className = "rxi"; const im = new Image(); im.alt = x.e; im.decoding = "async"; im.draggable = false; im.referrerPolicy = "no-referrer";
+  im.onerror = () => { sp.textContent = x.e; sp.classList.add("txt"); }; im.src = "https://fonts.gstatic.com/s/e/notoemoji/latest/" + x.cp + (anim ? "/512.webp" : "/emoji.svg"); sp.append(im); return sp;
+};
 
 function rxSet(cid, m, r) {
   m.re = m.re || {}; const on = m.re[S.me.id] !== r;
@@ -83,7 +74,7 @@ function msgMenu(m, cid, bb) {
     m.tmp ? null : act("pin", pinned ? "Quitar fijado" : "Fijar", () => pinMsg(cid, m)));
   const bottom = h("div", { class: "mbot" }, act("reply", "Responder", () => setReply(m, cid)), canFwd ? act("fwd", "Reenviar", () => fwdPick(m)) : null);
   const mine = (m.re || {})[S.me.id];
-  const bar = h("div", { class: "rxbar" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (mine === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.05 + i * 0.045) + "s", onclick: () => { close(); rxSet(cid, m, k); } }, rxIcon(k))));
+  const bar = h("div", { class: "rxbar" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (mine === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.05 + i * 0.045) + "s", onclick: () => { close(); rxSet(cid, m, k); } }, rxIcon(k, true))));
   const ghost = bb ? bb.cloneNode(true) : h("div");
   ghost.classList.remove("pop"); ghost.classList.add("mghost"); ghost.style.cssText = "left:" + r.left + "px;top:" + r.top + "px;width:" + r.width + "px;max-height:" + Math.min(r.height, innerHeight * 0.5) + "px";
   const ov = h("div", { class: "mmenu", onclick: (e) => { if (e.target === ov || e.target === ghost) close(); } }, top, ghost, bar, bottom);

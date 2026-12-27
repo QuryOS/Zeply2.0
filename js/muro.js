@@ -49,7 +49,7 @@ const wpTotal = (e) => Object.values((e && e.rc) || {}).reduce((a, b) => a + b, 
 /* ---------- selector de reaccion (mantener presionado el boton) ---------- */
 function wpPicker(btn, cur, cb) {
   const r = btn.getBoundingClientRect(), scrim = h("div", { class: "wp-scrim" });
-  const bar = h("div", { class: "rxbar wp-rx" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (cur === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.03 + i * 0.04) + "s", onclick: () => { close(); cb(k); } }, rxIcon(k))));
+  const bar = h("div", { class: "rxbar wp-rx" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (cur === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.03 + i * 0.04) + "s", onclick: () => { close(); cb(k); } }, rxIcon(k, true))));
   const close = () => { scrim.remove(); bar.remove(); }; scrim.onclick = close; document.body.append(scrim, bar);
   bar.style.top = Math.max(60, r.top - 64) + "px"; bar.style.left = Math.max(8, Math.min(innerWidth - bar.offsetWidth - 8, r.left)) + "px";
 }
