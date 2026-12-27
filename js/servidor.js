@@ -101,13 +101,26 @@ function onConn(conn) {
 }
 const pushKey = () => (cfg.push && cfg.push.url && cfg.push.key) || "";
 const send = (conn, o) => { try { conn.send(o); } catch (e) {} };
-function flushMail(uid, conn) { (mail[uid] || []).forEach((it) => send(conn, { t: "msg", env: it.env })); }
+/* reentrega: si un paquete se pierde con la conexion abierta, el mensaje sigue en el buzon y se vuelve a enviar solo (hasta que el telefono confirme) */
+const RS = Object.assign({ first: 20000, tick: 10000, max: 6, batch: 25 }, window.__RESEND || {});
+function flushMail(uid, conn) { const t = Date.now(); (mail[uid] || []).forEach((it) => { it.ls = t; it.rn = 0; send(conn, { t: "msg", env: it.env }); }); }
+function resendSweep() {
+  const t = Date.now();
+  for (const uid in online) {
+    const c = online[uid], box = mail[uid]; if (!c || !box || !box.length) continue; let n = 0;
+    for (const it of box) {
+      if (n >= RS.batch) break; const k = it.rn || 0; if (k >= RS.max || t - (it.ls || it.at) < RS.first * (k + 1)) continue;
+      it.ls = t; it.rn = k + 1; n++; send(c, { t: "msg", env: it.env });
+    }
+  }
+}
+setInterval(resendSweep, RS.tick);
 function authed(conn, u) { conn._m.id = u.id; conn._m.authed = true; const old = online[u.id]; if (old && old !== conn) { try { old.close(); } catch (e) {} } online[u.id] = conn; pulse(); send(conn, { t: "authok", number: u.number, ttlH: cfg.ttlH, vapid: pushKey() }); flushMail(u.id, conn); render(); }
 async function handle(conn, d) {
   if (!d || typeof d.t !== "string") return;
   const m = conn._m, now = Date.now();
   if (now - m.win > 10000) { m.win = now; m.n = 0; }
-  if (++m.n > 80) { send(conn, { t: "err", code: "rate" }); return; }
+  if (d.t !== "ack" && ++m.n > 120) { send(conn, { t: "err", code: "rate" }); return; }
   if (d.t === "ping") { send(conn, { t: "pong" }); return; }
   if (d.t === "register") {
     const name = clean(d.name, 30), surname = clean(d.surname, 30);
@@ -173,8 +186,8 @@ async function handle(conn, d) {
     if (!id || id.length > 40 || n < 1 || n > 16 || i < 0 || i >= n || typeof d.d !== "string" || d.d.length > 700000) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
     let x = medMeta.find((y) => y.uid === m.id && y.id === id);
     if (i === 0) {
-      const mt = d.meta || {}, kd = mt.kind === "story" ? "story" : mt.kind === "video" ? "video" : "song", isL = kd === "video" && mt.mime === "link"; if (isL && !(n === 1 && /^https:\/\/[^\s<>"']{4,400}$/.test(String(mt.link || "")))) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; } if (!isL && !(kd !== "song" ? ["video/webm", "video/mp4"] : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/x-m4a"]).includes(mt.mime)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
-      if (!x && medMeta.filter((y) => y.uid === m.id && y.kind === kd && (y.mime === "link") === isL).length >= (kd === "story" ? 6 : isL ? 30 : kd === "video" ? 10 : 20)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
+      const mt = d.meta || {}, kd = mt.kind === "story" ? "story" : mt.kind === "wall" ? "wall" : mt.kind === "video" ? "video" : "song", isL = kd === "video" && mt.mime === "link"; if (isL && !(n === 1 && /^https:\/\/[^\s<>"']{4,400}$/.test(String(mt.link || "")))) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; } if (!isL && !(kd !== "song" ? ["video/webm", "video/mp4"] : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/x-m4a"]).includes(mt.mime)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
+      if (!x && medMeta.filter((y) => y.uid === m.id && y.kind === kd && (y.mime === "link") === isL).length >= (kd === "story" ? 6 : kd === "wall" ? 12 : isL ? 30 : kd === "video" ? 10 : 20)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
       const u = users[m.id], meta = { uid: m.id, id, kind: kd, ts: x ? x.ts : Date.now(), name: String(mt.name || "").slice(0, 60), text: String(mt.text || "").slice(0, 60), dur: Math.min(+mt.dur || 0, 1800), mime: mt.mime, n, done: false, pub: false, poster: kd === "video" && typeof mt.poster === "string" && mt.poster.length <= 40000 ? mt.poster : "", gn: GENRES.includes(mt.gn) ? mt.gn : "", cover: typeof mt.cover === "string" && mt.cover.length <= 40000 && /^[A-Za-z0-9+\/=]*$/.test(mt.cover) ? mt.cover : "", likes: x && x.likes ? x.likes : {}, link: isL ? String(mt.link) : "", purl: isL && /^https:\/\/[^\s<>"']{4,300}$/.test(String(mt.purl || "")) ? String(mt.purl) : "", an: u ? (u.name + " " + (u.surname || "")).trim() : "" };
       if (x) Object.assign(x, meta); else { x = meta; medMeta.push(x); while (medMeta.length > 200) medDrop(medMeta.shift()); }
     }
@@ -184,7 +197,7 @@ async function handle(conn, d) {
     send(conn, { t: "bput", rid: d.rid, list: [1] }); return;
   }
   if (d.t === "bpub") { const x = medMeta.find((y) => y.uid === m.id && y.id === d.id && (y.kind === "song" || y.kind === "video")); if (x) { x.pub = !!d.pub; x.mk = x.pub && typeof d.mk === "string" && d.mk.length < 60 ? d.mk : ""; if (!x.pub) delete x.mk; KV.set("medmeta", medMeta); } return; }
-  if (d.t === "bget") { (async () => { const uid = String(d.uid || "").slice(0, 40), id = String(d.id || "").slice(0, 40), x = medMeta.find((y) => y.uid === uid && y.id === id && (y.kind === "song" || y.kind === "story" || y.kind === "video") && y.done); const c = x ? await KV.get("blob:" + uid + ":" + id + ":" + (d.i | 0)) : null; send(conn, { t: "bget", rid: d.rid, list: c ? [{ d: c, n: x.n }] : [] }); })(); return; }
+  if (d.t === "bget") { (async () => { const uid = String(d.uid || "").slice(0, 40), id = String(d.id || "").slice(0, 40), x = medMeta.find((y) => y.uid === uid && y.id === id && (y.kind === "song" || y.kind === "story" || y.kind === "video" || y.kind === "wall") && y.done); const c = x ? await KV.get("blob:" + uid + ":" + id + ":" + (d.i | 0)) : null; send(conn, { t: "bget", rid: d.rid, list: c ? [{ d: c, n: x.n }] : [] }); })(); return; }
   if (d.t === "mput") {
     const it = d.it || {}, song = it.kind === "song", clip = it.kind === "clip";
     if ((!song && !clip) || typeof it.id !== "string" || it.id.length > 40 || typeof it.data !== "string" || it.data.length > (song ? 720000 : 1700000) || String(it.poster || "").length > 60000) return;
@@ -269,7 +282,7 @@ async function handle(conn, d) {
       if (e.eph) { if (c) send(c, { t: "msg", env: e }); continue; }
       const box = (mail[uid] = mail[uid] || []);
       if (!box.some((it) => it.env.id === e.id)) {
-        box.push({ env: e, at: now, size });
+        box.push({ env: e, at: now, size, ls: now, rn: 0 });
         let total = box.reduce((a, it) => a + it.size, 0);
         while (box.length > cfg.maxMsgs || total > cfg.maxBytes) { total -= box.shift().size; }
         saveMail(uid);

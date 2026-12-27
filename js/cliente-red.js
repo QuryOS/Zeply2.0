@@ -255,7 +255,7 @@ function startNet() {
 
 /* ---------- recepción ---------- */
 let envQ = Promise.resolve();
-function enqueueEnv(env, via) { const p = envQ.then(() => processEnv(env, via)).catch(() => true); envQ = p.then(() => {}); return p; }
+function enqueueEnv(env, via) { const p = envQ.then(() => processEnv(env, via)).catch((e) => { S.drops = S.drops || []; S.drops.unshift({ ts: Date.now(), from: env && env.from, g: (env && env.g) || "", why: "error al procesar, se reintenta" }); S.drops.length = Math.min(S.drops.length, 30); return false; }); envQ = p.then(() => {}); return p; }
 async function processEnv(env, via) {
   if (!env || typeof env.id !== "string" || !env.from || !env.iv || !env.ct || !env.sig) return true;
   if (env.from === S.me.id) return true;

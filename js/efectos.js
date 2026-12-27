@@ -265,7 +265,7 @@ async function pubFetch(uid) {
 }
 
 /* ---------- boton de acciones con burbujas ---------- */
-const FAB_ITEMS = [["Nuevo chat", "pen", () => go("search")], ["Nuevo grupo", "group", () => go("group", {})], ["Música", "music", () => mediaView("song")], ["Muro", "feed", () => wallView()], ["Videos", "video", () => mediaView("clip")], ["Ajustes", "gear", () => go("settings")]];
+const FAB_ITEMS = [["Nuevo chat", "pen", () => go("search")], ["Nuevo grupo", "group", () => go("group", {})], ["Música", "music", () => mediaView("song")], ["Videos", "video", () => mediaView("clip")], ["Ajustes", "gear", () => go("settings")]];
 function fabDial() {
   let open = false; const f = document.createDocumentFragment();
   const set = (v) => { open = v; wrap.classList.toggle("open", v); scrim.classList.toggle("open", v); main.setAttribute("aria-expanded", v ? "true" : "false"); };

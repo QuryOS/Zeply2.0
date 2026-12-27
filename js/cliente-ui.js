@@ -447,7 +447,7 @@ window.addEventListener("online", () => { if (S.me) { startNet(); connectHub(); 
   if (ZP_OLD && S.me) { const mv = !!(await KV.get("migrated")); if (mv || (await newLive())) { movedScreen(mv); return; } }
   if (S.me && !S.keys) { await resetAll(); return; }
   if (S.me) {
-    S.contacts = (await KV.get("contacts")) || {}; await stLoad(); await pfLoad(); await mdLoad(); await stkLoad(); await tombLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
+    S.contacts = (await KV.get("contacts")) || {}; await stLoad(); await pfLoad(); await wpLoad(); await mdLoad(); await stkLoad(); await tombLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
     if (!Array.isArray(S.outbox)) S.outbox = [];
     for (const cid of Object.keys(S.chats)) msgsCache[cid] = (await KV.get("m:" + cid)) || [];
     S.room = CONFIG.SALA; history.replaceState({ v: "list" }, ""); render("list"); startNet(); updateTitle();

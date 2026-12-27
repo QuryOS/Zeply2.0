@@ -5,8 +5,8 @@ Object.assign(ICON, {
   undo: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10"/></svg>',
 });
 
-function zoomView(src) {
-  const img = h("img", { src, alt: "Foto", draggable: false }), st = h("div", { class: "zv" }, img, h("button", { class: "zv-x", type: "button", "aria-label": "Cerrar", onpointerdown: (e) => e.stopPropagation(), onpointerup: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); closeOverlay(); } }, ico("close")));
+function zoomView(src, lk) {
+  const img = h("img", { src, alt: "Foto", draggable: false }), st = h("div", { class: "zv" }, img, h("button", { class: "zv-x", type: "button", "aria-label": "Cerrar", onpointerdown: (e) => e.stopPropagation(), onpointerup: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); closeOverlay(); } }, ico("close")), lk ? photoLikeBtn(lk) : null);
   let s = 1, x = 0, y = 0, d0 = 0, s0 = 1, x0 = 0, y0 = 0, c0 = { x: 0, y: 0 }, p0 = { x: 0, y: 0 }, moved = 0, lastTap = 0, tapT = 0;
   const pts = new Map(), MAX = 6;
   const lim = () => { const vw = st.clientWidth, vh = st.clientHeight, mx = Math.max(0, (img.offsetWidth * s - vw) / 2), my = Math.max(0, (img.offsetHeight * s - vh) / 2); x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y)); };
@@ -75,4 +75,12 @@ function photoEdit(file, cb) {
     openOverlay(ov, () => URL.revokeObjectURL(url)); draw(); fit(); addEventListener("resize", fit);
   };
   im.onerror = () => { URL.revokeObjectURL(url); toast("No se pudo abrir la foto."); }; im.src = url;
+}
+
+/* me gusta de la foto de perfil o portada: lo cuenta el servidor y lo ve cualquiera que abra la foto */
+function photoLikeBtn(lk) {
+  const mine = lk.o === S.me.id, num = h("span"), b = h("button", { class: "zv-lk", type: "button", "aria-label": "Me gusta", onpointerdown: (e) => e.stopPropagation(), onpointerup: (e) => e.stopPropagation() }, ico("heart"), num);
+  const paint = () => { const st = psGet(lk.o, lk.k) || {}; b.classList.toggle("on", !!st.me); num.textContent = st.lk || ""; };
+  b.onclick = (e) => { e.stopPropagation(); if (mine) return toast("Así te ven los demás."); if (!S.hubOk) return toast("Sin conexión con el servidor."); const st = psGet(lk.o, lk.k) || {}; psSet(lk.o, { id: lk.k }, false, !st.me); paint(); };
+  paint(); delete psTm[lk.o]; psLoad(lk.o, [{ id: lk.k }], paint); return b;
 }

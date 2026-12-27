@@ -3,7 +3,7 @@ const RX_ST = 'style="fill:%F;stroke:none"';
 const rxs = (f, body) => '<svg viewBox="0 0 24 24">' + body.replace(/%F/g, f) + "</svg>";
 const HEART = "M12 21s-7.5-4.6-9.5-9.2C1 8 3.2 4.5 6.7 4.5c2 0 3.5 1 5.3 3 1.8-2 3.3-3 5.3-3 3.5 0 5.7 3.5 4.2 7.3C19.5 16.4 12 21 12 21z";
 const THUMB = "M2 21h4V9H2v12zm20-11c0-1.1-.9-2-2-2h-6.3l1-4.6.03-.3c0-.4-.2-.8-.4-1.1L13.2 1 6.6 7.6C6.2 7.9 6 8.4 6 9v10c0 1.1.9 2 2 2h9c.8 0 1.5-.5 1.8-1.2l3-7c.1-.2.2-.5.2-.8v-2z";
-/* reacciones con emojis de Noto (Google): animados al elegir, estaticos en las burbujas. Si no cargan, se usa el emoji del telefono. */
+/* reacciones con el emoji del propio telefono: se abren al instante y no gastan datos */
 const RX = {
   like: { n: "Me gusta", e: "\u{1F44D}", cp: "1f44d" },
   dislike: { n: "No me gusta", e: "\u{1F44E}", cp: "1f44e" },
@@ -13,10 +13,12 @@ const RX = {
   angry: { n: "Me enoja", e: "\u{1F621}", cp: "1f621" },
   broken: { n: "Corazón roto", e: "\u{1F494}", cp: "1f494" },
 };
-const rxIcon = (k, anim) => {
-  const x = RX[k], sp = document.createElement("span"); sp.className = "rxi"; const im = new Image(); im.alt = x.e; im.decoding = "async"; im.draggable = false; im.referrerPolicy = "no-referrer";
-  im.onerror = () => { sp.textContent = x.e; sp.classList.add("txt"); }; im.src = "https://fonts.gstatic.com/s/e/notoemoji/latest/" + x.cp + (anim ? "/512.webp" : "/emoji.svg"); sp.append(im); return sp;
-};
+const rxIcon = (k) => { const x = RX[k], sp = document.createElement("span"); sp.className = "rxi txt"; sp.textContent = x.e; return sp; };
+Object.assign(ICON, {
+  copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  reply: '<svg viewBox="0 0 24 24"><path d="M10 6L4 12l6 6M4 12h10a6 6 0 0 1 6 6v1"/></svg>',
+  fwd: '<svg viewBox="0 0 24 24"><path d="M14 6l6 6-6 6M20 12H10a6 6 0 0 0-6 6v1"/></svg>',
+});
 
 function rxSet(cid, m, r) {
   m.re = m.re || {}; const on = m.re[S.me.id] !== r;
@@ -74,7 +76,7 @@ function msgMenu(m, cid, bb) {
     m.tmp ? null : act("pin", pinned ? "Quitar fijado" : "Fijar", () => pinMsg(cid, m)));
   const bottom = h("div", { class: "mbot" }, act("reply", "Responder", () => setReply(m, cid)), canFwd ? act("fwd", "Reenviar", () => fwdPick(m)) : null);
   const mine = (m.re || {})[S.me.id];
-  const bar = h("div", { class: "rxbar" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (mine === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.05 + i * 0.045) + "s", onclick: () => { close(); rxSet(cid, m, k); } }, rxIcon(k, true))));
+  const bar = h("div", { class: "rxbar" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (mine === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.05 + i * 0.045) + "s", onclick: () => { close(); rxSet(cid, m, k); } }, rxIcon(k))));
   const ghost = bb ? bb.cloneNode(true) : h("div");
   ghost.classList.remove("pop"); ghost.classList.add("mghost"); ghost.style.cssText = "left:" + r.left + "px;top:" + r.top + "px;width:" + r.width + "px;max-height:" + Math.min(r.height, innerHeight * 0.5) + "px";
   const ov = h("div", { class: "mmenu", onclick: (e) => { if (e.target === ov || e.target === ghost) close(); } }, top, ghost, bar, bottom);
