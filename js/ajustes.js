@@ -46,6 +46,8 @@ function privMenu(a, title) {
   ]);
 }
 const HOWTO = [
+  ["Música y video al salir de la app", "La música sigue sonando aunque cierres la pantalla o abras otra app, y aparece en la barra de notificaciones y en la pantalla de bloqueo con la portada y los botones de pausa, anterior y siguiente. Con un video, toca Flotar para verlo en una ventanita sobre otras apps; también pasa solo a flotante al salir de la app mientras suena. Los videos de enlaces como YouTube no pueden flotar."],
+  ["Tienda: categorías, estrellas y recomendaciones", "Al subir un producto eliges una categoría y hasta 3 etiquetas. Quien lo abre ve el precio, la descripción, el botón para chatear con el vendedor, las calificaciones de 1 a 5 estrellas con comentarios, y más productos parecidos de otros vendedores. En la foto de perfil o portada de alguien puedes dar corazón."],
   ["Videos", "En Videos toca una tarjeta para verla. Si sales de la pantalla, el video se queda en una ventana pequeña que puedes arrastrar; tócala para agrandarla o usa la X para cerrarla. En Subir puedes publicar un video de hasta 100 segundos o un short corto. Con la estrella lo guardas en Favoritos y con Suscribirme ves los videos de esa persona en Suscripciones."],
   ["Chats", "Mantén presionado un chat de la lista para ver sus últimos mensajes sin marcarlos como leídos. Toca esa ventana para abrir el chat."],
   ["Mensajes", "Mantén presionado un mensaje para copiarlo o borrarlo. Si lo borras para todos desaparece en ambos teléfonos, sin dejar ningún aviso."],

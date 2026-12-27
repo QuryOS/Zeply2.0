@@ -46,13 +46,13 @@ async function gvPlay(it, list) {
   if (GV.url) { try { GV.v.pause(); } catch (e) {} URL.revokeObjectURL(GV.url); GV.url = ""; }
   GV.v.removeAttribute("src"); GV.fr.removeAttribute("src"); GV.v.poster = vPoster(it); GV.isFr = false;
   if (it.link) { const li = vLinkInfo(it.link); if (!li) { toast("Enlace no válido."); return; } GV.loading = false;
-    if (li.t === "file") { GV.v.src = li.embed; GV.v.play().catch(() => {}); } else { GV.isFr = true; GV.fr.src = li.embed; } gvPaint(); return; }
+    if (li.t === "file") { GV.v.src = li.embed; GV.v.play().catch(() => {}); if (window.gvSession) gvSession(it, GV.list); } else { GV.isFr = true; GV.fr.src = li.embed; } gvPaint(); return; }
   GV.loading = true; gvPaint();
   const f = await mdFull(it); if (my !== GV.tok) return; GV.loading = false;
   if (!f) { toast("No se pudo cargar el video."); gvPaint(); return; }
-  GV.url = URL.createObjectURL(f.blob || new Blob([fromB64(f.data)], { type: f.mime })); GV.v.src = GV.url; GV.v.play().catch(() => {}); gvPaint();
+  GV.url = URL.createObjectURL(f.blob || new Blob([fromB64(f.data)], { type: f.mime })); GV.v.src = GV.url; GV.v.play().catch(() => {}); gvPaint(); if (window.gvSession) gvSession(it, GV.list);
 }
-function gvClose() { GV.tok++; if (GV.fr) GV.fr.src = "about:blank"; GV.isFr = false; if (GV.v) { try { GV.v.pause(); } catch (e) {} GV.v.removeAttribute("src"); } if (GV.url) URL.revokeObjectURL(GV.url); GV.url = ""; GV.it = null; GV.mode = "off"; if (GV.box) GV.box.hidden = true; document.body.classList.remove("has-vmini"); }
+function gvClose() { GV.tok++; if (window.gvSessionEnd) gvSessionEnd(); try { if (document.pictureInPictureElement) document.exitPictureInPicture(); } catch (e) {} if (GV.fr) GV.fr.src = "about:blank"; GV.isFr = false; if (GV.v) { try { GV.v.pause(); } catch (e) {} GV.v.removeAttribute("src"); } if (GV.url) URL.revokeObjectURL(GV.url); GV.url = ""; GV.it = null; GV.mode = "off"; if (GV.box) GV.box.hidden = true; document.body.classList.remove("has-vmini"); }
 function gvFullAt(slot) { GV.mode = "full"; GV.slot = slot; gvPaint(); }
 function gvToMini() { if (!GV.it) return gvClose(); GV.mode = "mini"; GV.slot = null; gvPaint(); }
 function gvExpand() { if (GV.it) watchVideo(GV.it, GV.list, true); }
@@ -88,7 +88,7 @@ async function watchVideo(first, list, reopen) {
     const sb = mine ? null : h("button", { class: "btn sm" + (subd ? " ghost" : ""), type: "button", onclick: async () => { await vSub(it.uid, mdWho(it), !VX.subs[it.uid]); paintInfo(it); } }, subd ? "Suscrito" : "Suscribirme");
     who.replaceChildren(mdAv(it), h("div", { class: "md-t" }, h("b", null, mdWho(it)), h("span", null, mdAgo(it.ts) + (it.dur ? " · " + mdFmt(it.dur) : it.link ? " · Enlace" : ""))), sb);
     const lk = h("button", { class: "wp-a" + (VX.fav[vKey(it)] ? " on" : ""), type: "button", onclick: async () => { if (!S.hubOk) return toast("Sin conexión con el servidor."); await vLike(it, !VX.fav[vKey(it)]); paintInfo(it); } }, ico("star"), h("span", null, VX.fav[vKey(it)] ? "En favoritos" : "Favorito"), it.lk ? h("small", null, it.lk) : null);
-    acts.replaceChildren(lk, h("button", { class: "wp-a", type: "button", onclick: () => vShare(it) }, ico("share"), h("span", null, "Compartir")), it.link ? h("a", { class: "wp-a", href: it.link, target: "_blank", rel: "noopener noreferrer" }, ico("link"), h("span", null, "Abrir enlace")) : null);
+    acts.replaceChildren(lk, h("button", { class: "wp-a", type: "button", onclick: () => vShare(it) }, ico("share"), h("span", null, "Compartir")), document.pictureInPictureEnabled && !(it.link && vLinkInfo(it.link) && vLinkInfo(it.link).t !== "file") ? h("button", { class: "wp-a", type: "button", onclick: async () => { if (!(await gvPip())) toast("Primero espera a que cargue el video."); } }, ico("expand"), h("span", null, "Flotar")) : null, it.link ? h("a", { class: "wp-a", href: it.link, target: "_blank", rel: "noopener noreferrer" }, ico("link"), h("span", null, "Abrir enlace")) : null);
     vComments(cms, it);
     const others = (list || []).filter((x) => vKey(x) !== vKey(it)); mh.hidden = !others.length;
     more.replaceChildren(...others.map((x) => h("button", { class: "wp-r", type: "button", onclick: () => { gvPlay(x, list); paintInfo(x); } }, h("div", { class: "wp-rt" }, vPoster(x) ? h("img", { alt: "", src: vPoster(x), referrerpolicy: "no-referrer" }) : null, x.dur ? h("em", null, mdFmt(x.dur)) : null), h("div", { class: "md-t" }, h("b", null, x.name || "Video"), h("span", null, mdWho(x) + " · " + mdAgo(x.ts))))));
