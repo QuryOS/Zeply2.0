@@ -209,11 +209,13 @@ function attachPreview(cid, file, tmp, presetCap) {
 /* ---------- girasol: un halago, distinto al corazon ---------- */
 const sunImg = (cls) => h("img", { class: "sun-i" + (cls ? " " + cls : ""), src: "icons/fx/girasol.png", alt: "", "aria-hidden": "true", draggable: "false" });
 function sunBtn(x, owner, mine) {
+  const st = psGet(owner, x.id) || {};
   if (mine) {
-    const n = Object.keys(x.suns || {}).length; if (!n) return null;
-    return h("button", { class: "hrt cnt sun on", "aria-label": "Quién le dio girasol", onclick: (e) => { e.stopPropagation(); sheet(Object.keys(x.suns).map((u) => ({ label: fullName(S.contacts[u]), fn: () => {} }))); } }, sunImg(), h("span", null, n));
+    const n = Math.max(Object.keys(x.suns || {}).length, st.sk || 0); if (!n) return null;
+    return h("button", { class: "hrt cnt sun on", "aria-label": "Quién le dio girasol", onclick: (e) => { e.stopPropagation(); const who = Object.keys(x.suns || {}); sheet(who.length ? who.map((u) => ({ label: fullName(S.contacts[u]), fn: () => {} })) : [{ label: n + (n === 1 ? " persona" : " personas") + " le dieron girasol", fn: () => {} }]); } }, sunImg(), h("span", null, n));
   }
-  const b = h("button", { class: "hrt sun" + (x.sunned ? " on" : ""), "aria-label": "Dar girasol", onclick: (e) => { e.stopPropagation(); x.sunned = !x.sunned; (x.kindStory ? stSave : pfSave)(); sendRaw(owner, { k: "heart", t: x.kindStory ? "story" : "pitem", id: x.id, on: !!x.sunned, s: 1 }); b.classList.toggle("on", !!x.sunned); } }, sunImg());
+  const on = x.sunned || st.ms, n = Math.max(st.sk || 0, on ? 1 : 0);
+  const b = h("button", { class: "hrt sun" + (on ? " on" : ""), "aria-label": "Dar girasol", onclick: (e) => { e.stopPropagation(); x.sunned = !on; (x.kindStory ? stSave : pfSave)(); sendRaw(owner, { k: "heart", t: x.kindStory ? "story" : "pitem", id: x.id, on: !!x.sunned, s: 1 }); if (!x.kindStory) { psSet(owner, x, true, !!x.sunned); if (S.view === "profile") renderProfile(S.param); } else b.classList.toggle("on", !!x.sunned); } }, sunImg(), n && !x.kindStory ? h("span", null, n) : null);
   return b;
 }
 function reacts(x, owner, mine) { const a = heartBtn(x, owner, mine), b = sunBtn(x, owner, mine); return a || b ? h("div", { class: "rx" }, a, b) : null; }
@@ -263,7 +265,7 @@ async function pubFetch(uid) {
 }
 
 /* ---------- boton de acciones con burbujas ---------- */
-const FAB_ITEMS = [["Nuevo chat", "pen", () => go("search")], ["Nuevo grupo", "group", () => go("group", {})], ["Música", "music", () => mediaView("song")], ["Videos", "video", () => mediaView("clip")], ["Ajustes", "gear", () => go("settings")]];
+const FAB_ITEMS = [["Nuevo chat", "pen", () => go("search")], ["Nuevo grupo", "group", () => go("group", {})], ["Música", "music", () => mediaView("song")], ["Muro", "feed", () => wallView()], ["Videos", "video", () => mediaView("clip")], ["Ajustes", "gear", () => go("settings")]];
 function fabDial() {
   let open = false; const f = document.createDocumentFragment();
   const set = (v) => { open = v; wrap.classList.toggle("open", v); scrim.classList.toggle("open", v); main.setAttribute("aria-expanded", v ? "true" : "false"); };

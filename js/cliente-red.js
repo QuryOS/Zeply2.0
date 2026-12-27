@@ -216,7 +216,7 @@ async function hubData(c, d) {
       syncPush(false); refreshUI(); flush(); break;
     case "msg": { const ok = await enqueueEnv(d.env, "hub"); if (ok) hubSend({ t: "ack", ids: [d.env.id] }); break; }
     case "sent": onSent(d.id); break;
-    case "results": case "users": case "presence": case "pubget": case "mlist": case "mfeed": case "mget": case "seen": case "blist": case "bput": case "bget": case "mstat": case "clist": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
+    case "results": case "users": case "presence": case "pubget": case "mlist": case "mfeed": case "mget": case "seen": case "blist": case "bput": case "bget": case "mstat": case "clist": case "pstat": case "rstat": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
     case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
     case "pong": S.lastPong = Date.now(); break;
     case "err": if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;
@@ -273,6 +273,7 @@ async function applyPayload(env, c, p) {
   if (p.k === "pset") { const k = S.contacts[env.from]; if (k) { k.fx = p.fx !== false; k.fxs = fxStyleOf(p.fxs); k.shareOk = p.share !== false; k.shop = validShop(p.shop); persist.contacts(); if (S.view === "profile" && S.param && S.param.id === env.from) renderProfile(S.param); } return; }
   if (p.k === "preq") { preqHandle(env, c); return; }
   if (p.k === "pitem" && (p.kind === "song" || p.kind === "clip" || p.kind === "video")) { mdHandle(env, p); return; }
+  if (p.k === "wpost" || p.k === "wpostdel") { wpHandle(env, p); return; }
   if (p.k === "pitem" || p.k === "pitemdel") { if (p.k === "pitemdel") mdHandle(env, p); pfHandle(env, p); return; }
   if (p.k === "ring" || p.k === "callend") { callHandle(env, p); return; }
   if (p.k === "story" || p.k === "storydel" || p.k === "storyview") { stHandle(env, p); return; }

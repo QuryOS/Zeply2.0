@@ -9,6 +9,7 @@ function privSendAll(a, u) {
   if (a === "stories") ST.mine.forEach((s) => sendSlow(u, () => stPayload(s)));
   else if (a === "media") MD.mine.filter((x) => !x.hub || x.up).forEach((x) => sendSlow(u, () => mdPayload(x)));
   else PF.mine.filter((x) => pfArea(x.kind) === a).forEach((x) => sendSlow(u, () => pfPayload(x)));
+  if (a === "posts" && typeof wpSendAllTo === "function") wpSendAllTo(u);
 }
 function privRetract(a, u) {
   if (a === "stories") ST.mine.forEach((s) => sendSlow(u, { k: "storydel", id: s.id }));

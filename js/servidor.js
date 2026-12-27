@@ -166,13 +166,32 @@ async function handle(conn, d) {
   if (d.t === "mlike") { const x = medMeta.find((y) => y.uid === d.uid && y.id === d.id && (y.kind === "song" || y.kind === "video") && y.done); if (x) { x.likes = x.likes || {}; if (d.on) x.likes[m.id] = 1; else delete x.likes[m.id]; KV.set("medmeta", medMeta); } return; }
   if (d.t === "mstat") { const l = (Array.isArray(d.items) ? d.items : []).slice(0, 80).map((p) => { const x = medMeta.find((y) => y.uid === p[0] && y.id === p[1] && (y.kind === "song" || y.kind === "video")); return x ? { uid: x.uid, id: x.id, lk: Object.keys(x.likes || {}).length, me: !!(x.likes && x.likes[m.id]) } : null; }).filter(Boolean); send(conn, { t: "mstat", rid: d.rid, list: l }); return; }
   if (d.t === "clist" || d.t === "cput" || d.t === "cdel") {
-    const iu = String(d.uid || "").slice(0, 40), ii = String(d.id || "").slice(0, 40), it = medMeta.find((y) => y.uid === iu && y.id === ii && (y.kind === "song" || y.kind === "video") && y.done);
+    const iu = String(d.uid || "").slice(0, 40), ii = String(d.id || "").slice(0, 40), it = d.w ? (users[iu] ? { uid: iu, id: ii } : null) : medMeta.find((y) => y.uid === iu && y.id === ii && (y.kind === "song" || y.kind === "video") && y.done);
     if (!it) { send(conn, { t: "clist", rid: d.rid, list: [] }); return; }
     (async () => {
       const key = "cm:" + iu + ":" + ii; let l = (await KV.get(key)) || [];
       if (d.t === "cput") { const tx = String(d.text || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300); if (tx && !(l.length && l[l.length - 1].u === m.id && Date.now() - l[l.length - 1].ts < 1500)) { l.push({ u: m.id, n: (me.name + " " + (me.surname || "")).trim().slice(0, 60), t: tx, ts: Date.now() }); if (l.length > 150) l = l.slice(-150); await KV.set(key, l); } }
       if (d.t === "cdel") { const ts = +d.ts; const n0 = l.length; l = l.filter((c) => !(c.ts === ts && (c.u === m.id || iu === m.id))); if (l.length !== n0) await KV.set(key, l); }
       send(conn, { t: "clist", rid: d.rid, list: l.slice(-100) });
+    })(); return;
+  }
+  if (d.t === "plike" || d.t === "pstat") {
+    const ou = String(d.uid || "").slice(0, 40); if (!ou || !users[ou]) return;
+    (async () => {
+      const key = "plk:" + ou; const mp = (await KV.get(key)) || {};
+      if (d.t === "plike") { const id = String(d.id || "").slice(0, 40); if (!id || (!mp[id] && Object.keys(mp).length >= 400)) return; const e = (mp[id] = mp[id] || { l: {}, s: {} }), f = d.s ? e.s : e.l; if (d.on) { if (Object.keys(f).length < 3000) f[m.id] = 1; } else delete f[m.id]; await KV.set(key, mp); return; }
+      const ids = (Array.isArray(d.ids) ? d.ids : []).slice(0, 120).map((x) => String(x).slice(0, 40));
+      send(conn, { t: "pstat", rid: d.rid, list: ids.map((id) => { const e = mp[id]; return { id, lk: e ? Object.keys(e.l).length : 0, sk: e ? Object.keys(e.s).length : 0, me: !!(e && e.l[m.id]), ms: !!(e && e.s[m.id]) }; }) });
+    })(); return;
+  }
+  if (d.t === "rset" || d.t === "rstat") {
+    const ou = String(d.uid || "").slice(0, 40); if (!ou || !users[ou]) return; const RK = ["like", "dislike", "love", "haha", "cry", "angry", "broken"];
+    (async () => {
+      const key = "wr:" + ou, mp = (await KV.get(key)) || {};
+      if (d.t === "rset") { const id = String(d.id || "").slice(0, 40); if (!id || (!mp[id] && Object.keys(mp).length >= 500)) return; const e = (mp[id] = mp[id] || {}); if (RK.includes(d.r)) { if (e[m.id] || Object.keys(e).length < 3000) e[m.id] = d.r; } else delete e[m.id]; await KV.set(key, mp); return; }
+      const ids = (Array.isArray(d.ids) ? d.ids : []).slice(0, 60).map((x) => String(x).slice(0, 40)), out = [];
+      for (const id of ids) { const e = mp[id] || {}, rc = {}; Object.values(e).forEach((r) => (rc[r] = (rc[r] || 0) + 1)); const cm = (await KV.get("cm:" + ou + ":" + id)) || []; out.push({ id, rc, mr: e[m.id] || "", cc: cm.length }); }
+      send(conn, { t: "rstat", rid: d.rid, list: out });
     })(); return;
   }
   if (d.t === "mget") { (async () => { const it = await KV.get("med:" + String(d.uid || "").slice(0, 40) + ":" + String(d.id || "").slice(0, 40)); send(conn, { t: "mget", rid: d.rid, list: it ? [it] : [] }); })(); return; }

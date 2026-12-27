@@ -12,7 +12,7 @@ function pfAdd(it) {
   const pl = pfPayload(x); pfTargets(x.kind).forEach((u) => sendRaw(u, pl)); return true;
 }
 function pfDel(id) { const it = PF.mine.find((x) => x.id === id); PF.mine = PF.mine.filter((x) => x.id !== id); pfSave(); if (it) pfTargets(it.kind).forEach((u) => sendRaw(u, { k: "pitemdel", id })); }
-function pfSendAllTo(uid) { PF.mine.filter((x) => privAllows(pfArea(x.kind), uid)).forEach((x) => sendSlow(uid, () => pfPayload(x))); }
+function pfSendAllTo(uid) { if (typeof wpSendAllTo === "function") wpSendAllTo(uid); PF.mine.filter((x) => privAllows(pfArea(x.kind), uid)).forEach((x) => sendSlow(uid, () => pfPayload(x))); }
 function pfHandle(env, p) {
   const u = env.from; if (!S.contacts[u]) return;
   if (p.k === "pitemdel") { if (PF.from[u]) { PF.from[u] = PF.from[u].filter((x) => x.id !== p.id); pfSave(); if (S.view === "profile") renderProfile(S.param); } return; }
@@ -46,12 +46,24 @@ function heartHandle(env, p) {
   const f = p.s ? "suns" : "likes"; it[f] = it[f] || {}; if (p.on) { if (!it[f][u]) it[f][u] = Date.now(); } else delete it[f][u];
   if (p.t === "story") { stSave(); if (S.stv) S.stv.refreshFoot(); } else { pfSave(); if (S.view === "profile") renderProfile(S.param); }
 }
+/* contadores publicos: los guarda el servidor, los ve cualquiera que vea la publicacion */
+const PS = {}; let psTm = {};
+const psGet = (o, id) => PS[o + ":" + id] || null;
+async function psLoad(owner, items, done) {
+  const ids = items.map((x) => x.id).filter(Boolean); if (!ids.length || !S.hubOk || Date.now() - (psTm[owner] || 0) < 15000) return; psTm[owner] = Date.now();
+  const l = await hubReq({ t: "pstat", uid: owner, ids }); if (!Array.isArray(l)) return; let ch = false;
+  l.forEach((r) => { const k = owner + ":" + r.id, o = PS[k]; if (!o || o.lk !== r.lk || o.sk !== r.sk || o.me !== r.me || o.ms !== r.ms) { PS[k] = r; ch = true; } });
+  if (ch && done) done();
+}
+function psSet(owner, x, sun, on) { const k = owner + ":" + x.id, e = (PS[k] = PS[k] || { id: x.id, lk: 0, sk: 0, me: false, ms: false }), f = sun ? "sk" : "lk", me = sun ? "ms" : "me"; if (e[me] !== on) { e[me] = on; e[f] = Math.max(0, e[f] + (on ? 1 : -1)); } hubSend({ t: "plike", uid: owner, id: x.id, s: sun ? 1 : 0, on }); }
 function heartBtn(x, owner, mine) {
+  const st = psGet(owner, x.id) || {};
   if (mine) {
-    const n = Object.keys(x.likes || {}).length; if (!n) return null;
-    return h("button", { class: "hrt cnt on", "aria-label": "Quién le dio corazón", onclick: (e) => { e.stopPropagation(); sheet(Object.keys(x.likes).map((u) => ({ label: fullName(S.contacts[u]), fn: () => {} }))); } }, ico("heart"), h("span", null, n));
+    const n = Math.max(Object.keys(x.likes || {}).length, st.lk || 0); if (!n) return null;
+    return h("button", { class: "hrt cnt on", "aria-label": "Quién le dio corazón", onclick: (e) => { e.stopPropagation(); const who = Object.keys(x.likes || {}); sheet(who.length ? who.map((u) => ({ label: fullName(S.contacts[u]), fn: () => {} })) : [{ label: n + (n === 1 ? " persona" : " personas") + " le dieron corazón", fn: () => {} }]); } }, ico("heart"), h("span", null, n));
   }
-  const b = h("button", { class: "hrt" + (x.liked ? " on" : ""), "aria-label": "Me gusta", onclick: (e) => { e.stopPropagation(); x.liked = !x.liked; pfSave(); sendRaw(owner, { k: "heart", t: "pitem", id: x.id, on: !!x.liked }); b.classList.toggle("on", !!x.liked); } }, ico("heart"));
+  const on = x.liked || st.me, n = Math.max(st.lk || 0, on ? 1 : 0);
+  const b = h("button", { class: "hrt" + (on ? " on" : ""), "aria-label": "Me gusta", onclick: (e) => { e.stopPropagation(); x.liked = !on; pfSave(); sendRaw(owner, { k: "heart", t: "pitem", id: x.id, on: !!x.liked }); psSet(owner, x, false, !!x.liked); if (S.view === "profile") renderProfile(S.param); } }, ico("heart"), n ? h("span", null, n) : null);
   return b;
 }
 
@@ -114,6 +126,7 @@ const fmtBirth = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); r
 function profileFB(c, mine) {
   const v = $("v-profile"); v.textContent = "";
   const items = (mine ? PF.mine : PF.from[c.id] || []).slice().sort((a, b) => a.ts - b.ts);
+  psLoad(c.id, items, () => { if (S.view === "profile" && S.param && S.param.id === c.id) renderProfile(S.param); else if (mine && S.view === "profile") renderProfile(S.param); });
   const photos = items.filter((x) => x.kind === "img"), vids = items.filter((x) => x.kind === "vid"), posts = items.filter((x) => x.kind === "post").reverse();
   const cover = h("div", { class: "pf-cover" }); if (c.cover) { cover.style.backgroundImage = 'url("' + c.cover + '")'; cover.style.cursor = "pointer"; cover.onclick = () => lightbox(c.cover); } else cover.style.background = "linear-gradient(135deg," + colorOf(c.id || c.name) + ", #2b7de9)";
   const back = h("button", { class: "pf-back", "aria-label": "Volver", onclick: back_ }, ico("back"));
