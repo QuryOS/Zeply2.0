@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Identidad Zeply</title>
+<meta name="description" content="Servidor de identidad de Zeply.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0462fe">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/estilos.css">
+<link rel="stylesheet" href="css/servidor.css">
+</head>
+<body>
+<div id="lock" hidden>
+  <div class="lock-in">
+    <button id="lock-btn" class="lock-ic" aria-label="Mantén presionado para desbloquear"><svg class="ring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="36"/></svg><span id="lock-ico"></span></button>
+    <p id="lock-t">Pantalla bloqueada</p>
+    <p id="lock-s"></p>
+    <p class="lock-h">Mantén presionado el candado 2 segundos para desbloquear</p>
+  </div>
+</div>
+<div class="view" id="app" style="overflow-y:auto">
+  <div class="bar"><h1>Identidad Zeply</h1></div>
+  <div class="form">
+    <p class="hint">Este servidor asigna el número de cada cuenta y guarda su nombre y su clave de seguridad. No ve mensajes ni archivos. El servidor de chat le pregunta aquí quién es quién.</p>
+    <div class="panel">
+      <div style="display:flex;gap:10px"><button class="btn" id="open">Abrir servidor</button><button class="btn ghost" id="close" hidden>Cerrar</button></div>
+      <span class="pill off" id="pill"><i></i><span id="pill-t">Cerrado</span></span>
+      <p class="hint">Mantén esta página abierta y la pantalla encendida.</p>
+    </div>
+    <div class="panel">
+      <b>Clave de conexión</b>
+      <p class="hint">Cópiala en el servidor de chat (panel «Servidor de identidad») para que se conecte a este.</p>
+      <div class="panel mono" id="token" style="font-size:.8rem;word-break:break-all;user-select:all"></div>
+      <button class="btn ghost" id="copy">Copiar clave</button><button class="btn ghost" id="regen">Cambiar clave</button>
+    </div>
+    <div class="panel">
+      <b>Estado</b>
+      <div class="kv"><span>Cuentas registradas</span><b id="st-users">0</b></div>
+      <div class="kv"><span>Servidores de chat conectados</span><b id="st-links">0</b></div>
+    </div>
+    <div class="panel">
+      <b>Cuentas</b>
+      <label class="field" for="find">Buscar<input id="find" type="search" placeholder="Nombre o número" autocomplete="off"></label>
+      <div id="users" style="display:grid;gap:4px"></div>
+      <p class="hint" id="users-empty">Todavía no hay cuentas. Se llenan solas cuando conectas el servidor de chat.</p>
+    </div>
+    <p class="err" id="err" hidden></p>
+  </div>
+</div>
+
+<!-- Libreria de conexion entre telefonos (PeerJS) -->
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
+<script src="js/config.js"></script>
+<script src="js/comun.js"></script>
+<script src="js/identidad.js"></script>
+</body>
+</html>

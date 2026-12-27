@@ -81,6 +81,14 @@
     </div>
 
     <div class="panel">
+      <b>Servidor de identidad (opcional)</b>
+      <p class="hint">Si usas un servidor aparte que asigne los números y guarde nombre y claves, conéctalo aquí. Al conectar, las cuentas que ya existen se pasan solas y nadie cambia de número.</p>
+      <label class="field" for="id-token">Clave de conexión<input id="id-token" type="text" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="La muestra identidad.html"></label>
+      <button class="btn" id="id-on">Conectar</button><button class="btn ghost" id="id-off" hidden>Desconectar</button><button class="btn ghost" id="id-resend" hidden>Reenviar cuentas</button>
+      <p class="hint" id="id-st"></p>
+    </div>
+
+    <div class="panel">
       <b>Usuarios</b>
       <div id="users" style="display:grid;gap:4px"></div>
       <p class="hint" id="users-empty">Todavía no se registra nadie.</p>

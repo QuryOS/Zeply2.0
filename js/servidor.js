@@ -17,6 +17,30 @@ function newNumber() { for (;;) { const n = "+99 " + rnd3() + " " + rnd3() + " "
 const okNumber = (n) => typeof n === "string" && /^\+99 \d{3} \d{3} \d{3}$/.test(n) && !Object.values(users).some((u) => u.number === n);
 const validPub = (s) => { try { return typeof s === "string" && s.length < 200 && fromB64(s).length === 65; } catch (e) { return false; } };
 
+/* ---------- servidor de identidad (opcional): asigna numeros y guarda nombre y claves ---------- */
+let idConn = null, idRetry = 0; const idWait = {};
+const idCfg = () => (cfg.id = cfg.id || { on: false, token: "", imported: false });
+const idOn = () => !!(idCfg().on && idConn && idConn.open && idConn._hi);
+function idSt(t) { const e = $("id-st"); if (e) e.textContent = t; }
+function idConnect() {
+  if (!idCfg().on || !peer || closing || !cfg.id.token) return; try { idConn && idConn.close(); } catch (e) {}
+  const c = peer.connect("cuch-i-" + slug(CONFIG.SALA), { reliable: true }); idConn = c; idSt("Conectando…");
+  c.on("open", () => { try { c.send({ t: "hello", token: cfg.id.token }); } catch (e) {} });
+  c.on("data", (d) => {
+    if (!d) return; if (d.t === "hi") { c._hi = true; idRetry = 0; idSt("Conectado · " + d.n + " cuentas en identidad"); if (!cfg.id.imported) idImport(); }
+    else if (d.t === "no") { idSt("La clave no coincide. Revísala."); cfg.id.on = false; saveCfg(); try { c.close(); } catch (e) {} }
+    else if (d.t === "r" && idWait[d.rid]) { idWait[d.rid](d); delete idWait[d.rid]; }
+  });
+  c.on("close", () => { if (idConn === c) { idConn = null; if (cfg.id.on && !closing) { idSt("Sin conexión con identidad, reintentando…"); setTimeout(idConnect, Math.min(30000, 3000 * ++idRetry)); } } });
+  c.on("error", () => {});
+}
+function idReq(o) { return new Promise((res) => { if (!idOn()) return res(null); const q = rid(); idWait[q] = res; setTimeout(() => { if (idWait[q]) { delete idWait[q]; res(null); } }, 7000); try { idConn.send(Object.assign({ rid: q }, o)); } catch (e) { delete idWait[q]; res(null); } }); }
+async function idImport() {
+  const all = Object.values(users); let added = 0, ok = true;
+  for (let i = 0; i < all.length; i += 40) { const r = await idReq({ t: "import", list: all.slice(i, i + 40).map((u) => Object.assign(card(u), { at: u.at, banned: !!u.banned })) }); if (!r) { ok = false; break; } added += r.added || 0; idSt("Pasando cuentas… " + Math.min(all.length, i + 40) + "/" + all.length); }
+  if (ok) { cfg.id.imported = true; saveCfg(); idSt("Conectado · se pasaron " + all.length + " cuentas (" + added + " nuevas en identidad)"); } else idSt("No se pudieron pasar las cuentas. Usa «Reenviar cuentas».");
+}
+
 /* ---------- sala ---------- */
 let isOpen = false;
 function setPill(on, text) { isOpen = on === true; paintRack(); $("pill").className = "pill " + (on ? "on" : "off"); $("pill-t").textContent = text; $("open").hidden = on === true; $("close").hidden = on !== true; }
@@ -32,7 +56,7 @@ function openServer() {
 function startPeer() {
   try { peer && peer.destroy(); } catch (e) {}
   peer = new Peer(hubId());
-  peer.on("open", () => { retry = 0; setPill(true, "Abierto"); showShare(); });
+  peer.on("open", () => { retry = 0; setPill(true, "Abierto"); showShare(); idConnect(); });
   peer.on("connection", onConn);
   peer.on("disconnected", () => { if (!closing) { setPill(false, "Reconectando…"); $("open").hidden = true; setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 2000); } });
   peer.on("error", (e) => {
@@ -45,7 +69,7 @@ function startPeer() {
 }
 function freezeApp() { frozenHub = true; closeServer(); setTimeout(() => location.reload(), 180000); }
 let frozenHub = false;
-function closeServer() { closing = true; try { peer && peer.destroy(); } catch (e) {} peer = null; try { wake && wake.release(); } catch (e) {} Object.keys(online).forEach((k) => delete online[k]); setPill(false, "Cerrado"); $("share").hidden = true; render(); }
+function closeServer() { closing = true; try { idConn && idConn.close(); } catch (e) {} idConn = null; try { peer && peer.destroy(); } catch (e) {} peer = null; try { wake && wake.release(); } catch (e) {} Object.keys(online).forEach((k) => delete online[k]); setPill(false, "Cerrado"); $("share").hidden = true; render(); }
 function showShare() {
   const url = new URL("index.html", location.href).href;
   $("link").textContent = url; $("qr").textContent = ""; $("qr").appendChild(qrCanvas(url, 220)); $("share").hidden = false;
@@ -91,10 +115,17 @@ async function handle(conn, d) {
     const id = await idFromPubSig(d.pubSig);
     if (users[id]) { send(conn, { t: "err", code: "exists" }); return; }
     const avatar = typeof d.avatar === "string" && d.avatar.length < 20000 && d.avatar.startsWith("data:image/") ? d.avatar : "";
+    if (idCfg().on) {
+      if (!idOn()) { send(conn, { t: "err", code: "idoff" }); return; }
+      const r = await idReq({ t: "reg", u: { name, surname, avatar, pubEnc: d.pubEnc, pubSig: d.pubSig, number: d.number } });
+      if (!r || !r.ok || !r.user) { send(conn, { t: "err", code: "idoff" }); return; }
+      users[id] = Object.assign({}, r.user, { at: now }); saveUsers(); authed(conn, users[id]); return;
+    }
     users[id] = { id, name, surname, avatar, number: okNumber(d.number) ? d.number : newNumber(), pubEnc: d.pubEnc, pubSig: d.pubSig, at: now };
     saveUsers(); authed(conn, users[id]); return;
   }
   if (d.t === "login") {
+    if (!users[d.id] && idCfg().on && typeof d.id === "string") { const r = await idReq({ t: "get", ids: [d.id] }); if (r && r.list && r.list[0]) { users[d.id] = Object.assign({}, r.list[0], { at: now }); saveUsers(); } }
     const u = users[d.id];
     if (!u) { send(conn, { t: "unknown" }); return; }
     if (u.banned) { send(conn, { t: "err", code: "banned" }); return; }
@@ -111,11 +142,12 @@ async function handle(conn, d) {
   if (d.t === "upd") {
     me.name = clean(d.name, 30) || me.name; me.surname = clean(d.surname, 30) || me.surname;
     if (typeof d.avatar === "string" && d.avatar.length < 20000 && (d.avatar === "" || d.avatar.startsWith("data:image/"))) me.avatar = d.avatar;
-    saveUsers(); render(); send(conn, { t: "updok" }); return;
+    saveUsers(); render(); send(conn, { t: "updok" }); if (idCfg().on) idReq({ t: "upd", id: me.id, name: me.name, surname: me.surname, avatar: me.avatar }); return;
   }
   if (d.t === "search") {
     const q = norm(String(d.q || "")), digits = q.replace(/\D/g, "");
     let list = [];
+    if (q.length >= 2 && idCfg().on && idOn()) { const r = await idReq({ t: "search", q: String(d.q || ""), exclude: me.id }); if (r && r.list) { send(conn, { t: "results", rid: d.rid, list: r.list }); return; } }
     if (q.length >= 2) {
       const isNum = /^[+\d\s-]+$/.test(q) && digits.length >= 4;
       list = Object.values(users).filter((u) => u.id !== me.id && !u.banned && (isNum ? u.number.replace(/\D/g, "").includes(digits.replace(/^99/, "")) || u.number.replace(/\D/g, "") === digits : q.split(" ").every((w) => norm(u.name + " " + u.surname).includes(w)))).slice(0, 20).map(card);
@@ -124,7 +156,9 @@ async function handle(conn, d) {
   }
   if (d.t === "users") {
     const ids = Array.isArray(d.ids) ? d.ids.slice(0, 50) : [];
-    send(conn, { t: "users", rid: d.rid, list: ids.map((i) => users[i]).filter((u) => u && !u.banned).map(card) }); return;
+    const miss = ids.filter((i) => typeof i === "string" && !users[i]); let extra = [];
+    if (miss.length && idCfg().on && idOn()) { const r = await idReq({ t: "get", ids: miss }); if (r && r.list) extra = r.list; }
+    send(conn, { t: "users", rid: d.rid, list: ids.map((i) => users[i]).filter((u) => u && !u.banned).map(card).concat(extra) }); return;
   }
   if (d.t === "presence") { const ids = Array.isArray(d.ids) ? d.ids.slice(0, 60) : []; send(conn, { t: "presence", rid: d.rid, list: ids.filter((i) => { const c = online[i], u = users[i]; return c && u && !u.hide && !(c._m && c._m.away); }) }); return; }
   if (d.t === "pubput") { const s = d.b ? JSON.stringify(d.b) : ""; if (!s || s.length > 3300000) return; pubs[m.id] = d.b; KV.set("pub:" + m.id, d.b); return; }
@@ -347,6 +381,15 @@ $("pk-test").onclick = async () => {
   $("pk-st").textContent = "Prueba: " + ok + " de " + ids.length + " avisos aceptados." + (last ? " " + last : ok ? " Si el teléfono tiene la app cerrada, debe sonar." : "");
 };
 $("pk-url").value = (cfg.push && cfg.push.url) || ""; $("pk-token").value = (cfg.push && cfg.push.token) || "";
+/* ---------- panel: servidor de identidad ---------- */
+(() => {
+  const tk = $("id-token"), on = $("id-on"), off = $("id-off"), re = $("id-resend");
+  const paint = () => { const c = idCfg(); on.hidden = !!c.on; off.hidden = !c.on; re.hidden = !c.on; if (!c.on) idSt(c.token ? "Desconectado: este servidor usa su propia lista de cuentas." : "No conectado: este servidor usa su propia lista de cuentas."); };
+  on.onclick = () => { const t = tk.value.trim(); if (t.length < 12) return showErr("Pega la clave que muestra el servidor de identidad."); idCfg().on = true; cfg.id.token = t; cfg.id.imported = false; saveCfg(); paint(); idConnect(); };
+  off.onclick = () => { idCfg().on = false; saveCfg(); try { idConn && idConn.close(); } catch (e) {} idConn = null; paint(); };
+  re.onclick = () => { if (idOn()) idImport(); else showErr("Aún no hay conexión con el servidor de identidad."); };
+  window.idPanel = () => { tk.value = idCfg().token || ""; paint(); };
+})();
 $("pk-save").onclick = async () => {
   const url = $("pk-url").value.trim(), token = $("pk-token").value.trim();
   if (!url) { cfg.push = { url: "", token: "", key: "" }; saveCfg(); paintPush(); return; }
@@ -403,7 +446,7 @@ setInterval(render, 5000);
   medMeta = (await KV.get("medmeta")) || [];
   setInterval(() => { const lim = Date.now() - 26 * 3600e3; let ch = false; for (let i = medMeta.length - 1; i >= 0; i--) if (medMeta[i].kind === "story" && medMeta[i].ts < lim) { medDrop(medMeta[i]); medMeta.splice(i, 1); ch = true; } if (ch) KV.set("medmeta", medMeta); }, 600000);
   for (const id of Object.keys(users)) mail[id] = (await KV.get("mail:" + id)) || [];
-  cfg.code = slug(CONFIG.SALA); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs);
+  cfg.code = slug(CONFIG.SALA); if (window.idPanel) idPanel(); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs);
   setPill(false, "Cerrado"); render(); purge(false);
   if (!KV.ok()) showErr("Este navegador no deja guardar datos. No cierres ni recargues la página.");
   if (!ZP_OLD && !Object.keys(users).length) { const p = $("mig-panel"); p.hidden = false; p.append(migrateButton("Traer los datos del servidor anterior", "servidor", () => location.reload(), true)); return; }
