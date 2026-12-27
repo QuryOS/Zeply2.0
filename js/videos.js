@@ -31,7 +31,7 @@ const GV = { v: null, box: null, it: null, list: [], mode: "off", url: "", slot:
 function gvEnsure() {
   if (GV.v) return;
   const v = h("video", { playsinline: true, class: "gv" }), pp = h("button", { class: "gv-b c", type: "button", "aria-label": "Pausar" }), ex = h("button", { class: "gv-b tl", type: "button", "aria-label": "Abrir", onclick: (e) => { e.stopPropagation(); gvExpand(); } }, ico("expand")), x = h("button", { class: "gv-b tr", type: "button", "aria-label": "Cerrar video", onclick: (e) => { e.stopPropagation(); gvClose(); } }, ico("close"));
-  const fr = h("iframe", { class: "gv-fr", hidden: true, title: "Video", allow: "autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin" }), box = h("div", { class: "gv-box", hidden: true }, v, fr, h("div", { class: "gv-ctl" }, ex, x, pp));
+  const fr = h("iframe", { class: "gv-fr", hidden: true, title: "Video", allow: "autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin", sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" }), box = h("div", { class: "gv-box", hidden: true }, v, fr, h("div", { class: "gv-ctl" }, ex, x, pp));
   pp.onclick = (e) => { e.stopPropagation(); if (v.paused) v.play().catch(() => {}); else v.pause(); };
   v.onplay = v.onpause = () => { pp.replaceChildren(ico(v.paused ? "play" : "pause")); pp.setAttribute("aria-label", v.paused ? "Reproducir" : "Pausar"); };
   v.onended = () => { const l = GV.list, i = l.findIndex((y) => vKey(y) === vKey(GV.it || {})); if (i >= 0 && i < l.length - 1) gvPlay(l[i + 1], l); };

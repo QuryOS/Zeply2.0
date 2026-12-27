@@ -193,7 +193,7 @@ function connectHub() {
   const c = S.hub = S.peer.connect("cuch-h-" + S.room, { reliable: true });
   const timer = setTimeout(() => { if (!S.hubOk) hubDown(c); }, 12000);
   c._timer = timer;
-  c.on("open", () => c.send({ t: "login", id: S.me.id }));
+  c.on("open", () => { c._cn = rid() + rid(); c.send({ t: "login", id: S.me.id, cn: c._cn }); });
   c.on("data", (d) => hubData(c, d));
   c.on("close", () => hubDown(c)); c.on("error", () => hubDown(c));
 }
@@ -203,11 +203,25 @@ function hubDown(c) {
   S.hub = null; S.hubOk = false; S.hubBusy = false; refreshUI();
   clearTimeout(S.hubRetry); S.hubRetry = setTimeout(connectHub, 3000);
 }
+/* el servidor firma cada reto: la primera vez se guarda su clave y despues solo se acepta ese mismo servidor */
+async function hubTrust(c, d, tag) {
+  const key = "hubkey:" + S.room, pin = (typeof CONFIG !== "undefined" && CONFIG.HUBKEY) || (await KV.get(key));
+  if (!d.hk) return !pin;
+  if (!d.hs || !(await verifySig(d.hk, "hub|" + c._cn + "|" + tag, d.hs))) return false;
+  if (pin) return pin === d.hk;
+  await KV.set(key, d.hk); return true;
+}
+function hubBad(c) {
+  clearTimeout(c._timer); try { c.close(); } catch (e) {} S.hub = null; S.hubOk = false; S.hubBusy = false; clearTimeout(S.hubRetry); S.hubRetry = setTimeout(connectHub, 20000);
+  if (S.hubWarned) return; S.hubWarned = true;
+  toast("No te conectaste: este servidor no es el de siempre.");
+  sheet([{ label: "Confiar en este servidor nuevo", danger: true, confirm: true, fn: async () => { await KV.set("hubkey:" + S.room, null); S.hubWarned = false; connectHub(); } }, { label: "No conectar", fn: () => { S.hubWarned = false; } }]);
+}
 async function hubData(c, d) {
   if (!d || c !== S.hub) return;
   switch (d.t) {
-    case "challenge": hubSend({ t: "auth", sig: await signText(S.keys.sigPriv, "login|" + d.nonce) }); break;
-    case "unknown": hubSend({ t: "register", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", pubEnc: S.me.pubEnc, pubSig: S.me.pubSig, number: S.me.number || "" }); break;
+    case "challenge": if (!(await hubTrust(c, d, d.nonce))) return hubBad(c); hubSend({ t: "auth", sig: await signText(S.keys.sigPriv, "login|" + d.nonce) }); break;
+    case "unknown": if (!(await hubTrust(c, d, "unknown"))) return hubBad(c); hubSend({ t: "register", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", pubEnc: S.me.pubEnc, pubSig: S.me.pubSig, number: S.me.number || "" }); break;
     case "authok":
       clearTimeout(c._timer); S.hubOk = true; S.hubBusy = false; S.lastPong = Date.now(); if (d.ttlH) S.ttlH = d.ttlH;
       if (d.number && S.me.number !== d.number) { S.me.number = d.number; persist.me(); }

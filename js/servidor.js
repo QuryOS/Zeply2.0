@@ -1,5 +1,5 @@
 /* ===== servidor: relevo + buzón temporal + directorio. Solo ve datos cifrados. ===== */
-let cfg = { code: "cuchicheo", ttlH: 48, maxMsgs: 300, maxBytes: 25000000, push: { url: "", token: "", key: "" } };
+let cfg = { code: "cuchicheo", ttlH: 48, maxMsgs: 300, maxBytes: 25000000, maxMediaMB: 1500, push: { url: "", token: "", key: "" } };
 const lastPing = {};
 let users = {};              // id -> { id, name, surname, avatar, number, pubEnc, pubSig, at, banned }
 const mail = {};             // id -> [{ env, at, size }]
@@ -99,9 +99,18 @@ function onConn(conn) {
   conn.on("close", () => { if (conn._m.id && online[conn._m.id] === conn) { delete online[conn._m.id]; if (users[conn._m.id]) { users[conn._m.id].seen = Date.now(); saveUsers(); } } render(); });
   conn.on("error", () => {});
 }
+/* identidad del servidor: firma el reto de cada telefono, asi nadie puede hacerse pasar por el servidor cuando esta cerrado */
+let HK = null;
+async function hubKey() {
+  if (HK) return HK;
+  if (!cfg.hk) { const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]); cfg.hk = { pub: toB64(await crypto.subtle.exportKey("raw", kp.publicKey)), priv: await crypto.subtle.exportKey("jwk", kp.privateKey) }; saveCfg(); }
+  HK = { pub: cfg.hk.pub, priv: await crypto.subtle.importKey("jwk", cfg.hk.priv, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]) }; return HK;
+}
+const hubSeal = async (cn, tag) => { const k = await hubKey(); return { hk: k.pub, hs: typeof cn === "string" && cn.length >= 8 && cn.length <= 64 ? await signText(k.priv, "hub|" + cn + "|" + tag) : "" }; };
 const pushKey = () => (cfg.push && cfg.push.url && cfg.push.key) || "";
 const send = (conn, o) => { try { conn.send(o); } catch (e) {} };
 /* reentrega: si un paquete se pierde con la conexion abierta, el mensaje sigue en el buzon y se vuelve a enviar solo (hasta que el telefono confirme) */
+let regLog = [];
 const RS = Object.assign({ first: 20000, tick: 10000, max: 6, batch: 25 }, window.__RESEND || {});
 function flushMail(uid, conn) { const t = Date.now(); (mail[uid] || []).forEach((it) => { it.ls = t; it.rn = 0; send(conn, { t: "msg", env: it.env }); }); }
 function resendSweep() {
@@ -122,7 +131,10 @@ async function handle(conn, d) {
   if (now - m.win > 10000) { m.win = now; m.n = 0; }
   if (d.t !== "ack" && ++m.n > 120) { send(conn, { t: "err", code: "rate" }); return; }
   if (d.t === "ping") { send(conn, { t: "pong" }); return; }
+  if (d.t === "send" && m.authed) { if (now - (m.sw || 0) > 60000) { m.sw = now; m.sn = 0; } if (++m.sn > 150) { send(conn, { t: "err", code: "rate" }); return; } }
   if (d.t === "register") {
+    const hr = Date.now() - 3600e3; regLog = regLog.filter((x) => x > hr);
+    if ((m.reg = (m.reg || 0) + 1) > 3 || regLog.length >= (cfg.regPerHour || 60)) { send(conn, { t: "err", code: "rate" }); return; } regLog.push(Date.now());
     const name = clean(d.name, 30), surname = clean(d.surname, 30);
     if (!name || !surname || !validPub(d.pubEnc) || !validPub(d.pubSig)) { send(conn, { t: "err", code: "bad" }); return; }
     const id = await idFromPubSig(d.pubSig);
@@ -140,9 +152,9 @@ async function handle(conn, d) {
   if (d.t === "login") {
     if (!users[d.id] && idCfg().on && typeof d.id === "string") { const r = await idReq({ t: "get", ids: [d.id] }); if (r && r.list && r.list[0]) { users[d.id] = Object.assign({}, r.list[0], { at: now }); saveUsers(); } }
     const u = users[d.id];
-    if (!u) { send(conn, { t: "unknown" }); return; }
+    if (!u) { send(conn, Object.assign({ t: "unknown" }, await hubSeal(d.cn, "unknown"))); return; }
     if (u.banned) { send(conn, { t: "err", code: "banned" }); return; }
-    m.pending = u.id; m.nonce = rid() + rid(); send(conn, { t: "challenge", nonce: m.nonce }); return;
+    m.pending = u.id; m.nonce = rid() + rid(); send(conn, Object.assign({ t: "challenge", nonce: m.nonce }, await hubSeal(d.cn, m.nonce))); return;
   }
   if (d.t === "auth") {
     const u = users[m.pending];
@@ -189,11 +201,11 @@ async function handle(conn, d) {
       const mt = d.meta || {}, kd = mt.kind === "story" ? "story" : mt.kind === "wall" ? "wall" : mt.kind === "video" ? "video" : "song", isL = kd === "video" && mt.mime === "link"; if (isL && !(n === 1 && /^https:\/\/[^\s<>"']{4,400}$/.test(String(mt.link || "")))) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; } if (!isL && !(kd !== "song" ? ["video/webm", "video/mp4"] : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/x-m4a"]).includes(mt.mime)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
       if (!x && medMeta.filter((y) => y.uid === m.id && y.kind === kd && (y.mime === "link") === isL).length >= (kd === "story" ? 6 : kd === "wall" ? 12 : isL ? 30 : kd === "video" ? 10 : 20)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
       const u = users[m.id], meta = { uid: m.id, id, kind: kd, ts: x ? x.ts : Date.now(), name: String(mt.name || "").slice(0, 60), text: String(mt.text || "").slice(0, 60), dur: Math.min(+mt.dur || 0, 1800), mime: mt.mime, n, done: false, pub: false, poster: kd === "video" && typeof mt.poster === "string" && mt.poster.length <= 40000 ? mt.poster : "", gn: GENRES.includes(mt.gn) ? mt.gn : "", cover: typeof mt.cover === "string" && mt.cover.length <= 40000 && /^[A-Za-z0-9+\/=]*$/.test(mt.cover) ? mt.cover : "", likes: x && x.likes ? x.likes : {}, link: isL ? String(mt.link) : "", purl: isL && /^https:\/\/[^\s<>"']{4,300}$/.test(String(mt.purl || "")) ? String(mt.purl) : "", an: u ? (u.name + " " + (u.surname || "")).trim() : "" };
-      if (x) Object.assign(x, meta); else { x = meta; medMeta.push(x); while (medMeta.length > 200) medDrop(medMeta.shift()); }
+      if (x) Object.assign(x, meta); else { x = meta; medMeta.push(x); while (medMeta.length > 200) medDrop(medMeta.shift()); } x.bytes = 0;
     }
     if (!x || x.done || x.n !== n) { send(conn, { t: "bput", rid: d.rid, list: [x && x.done ? 1 : 0] }); return; }
-    KV.set("blob:" + m.id + ":" + id + ":" + i, d.d);
-    if (i === n - 1) { x.done = true; KV.set("medmeta", medMeta); }
+    KV.set("blob:" + m.id + ":" + id + ":" + i, d.d); x.bytes = (x.bytes || 0) + d.d.length;
+    if (i === n - 1) { x.done = true; KV.set("medmeta", medMeta); medCap(); }
     send(conn, { t: "bput", rid: d.rid, list: [1] }); return;
   }
   if (d.t === "bpub") { const x = medMeta.find((y) => y.uid === m.id && y.id === d.id && (y.kind === "song" || y.kind === "video")); if (x) { x.pub = !!d.pub; x.mk = x.pub && typeof d.mk === "string" && d.mk.length < 60 ? d.mk : ""; if (!x.pub) delete x.mk; KV.set("medmeta", medMeta); } return; }
@@ -372,7 +384,15 @@ function pushWhy(st, j) {
   return "Respuesta " + st + " del servicio de avisos." + d;
 }
 const pubs = {}; let medMeta = [];
-function medDrop(o) { if (o.kind === "song" || o.kind === "story" || o.kind === "video") for (let i = 0; i < (o.n || 0); i++) KV.set("blob:" + o.uid + ":" + o.id + ":" + i, null); else KV.set("med:" + o.uid + ":" + o.id, null); }
+function medDrop(o) { if (o.kind === "song" || o.kind === "story" || o.kind === "video" || o.kind === "wall") for (let i = 0; i < (o.n || 0); i++) KV.set("blob:" + o.uid + ":" + o.id + ":" + i, null); else KV.set("med:" + o.uid + ":" + o.id, null); }
+/* tope total de musica y videos: al pasarse se borra lo mas antiguo hasta dejar un 10 % libre */
+const medUse = () => medMeta.reduce((t, x) => t + (x.mime === "link" ? 0 : x.bytes || (x.n || 0) * 450000), 0);
+function medCap() {
+  const lim = (cfg.maxMediaMB || 1500) * 1e6; let tot = medUse(); if (tot <= lim) { paintMed(); return; }
+  for (const x of medMeta.filter((y) => y.done && y.mime !== "link").sort((a, b) => a.ts - b.ts)) { if (tot <= lim * 0.9) break; tot -= x.bytes || (x.n || 0) * 450000; medDrop(x); medMeta.splice(medMeta.indexOf(x), 1); }
+  KV.set("medmeta", medMeta); paintMed();
+}
+function paintMed() { const e = $("med-use"); if (e) e.textContent = "En uso: " + Math.round(medUse() / 1e6) + " MB de " + (cfg.maxMediaMB || 1500) + " MB"; }
 const GENRES = ["Salsa", "Romántica", "Bachata", "Reggaetón", "Trap", "Pop", "Rock", "Cumbia", "Merengue", "Vallenato", "Balada", "Rap", "Electrónica", "Regional", "Folclor", "Clásica", "Otro"];
 const pushStat = { sent: 0, fail: 0, last: null };
 function paintPush() {
@@ -441,6 +461,7 @@ function confirmTwice(btn, text, fn) {
 }
 $("ttl").onchange = () => { cfg.ttlH = +$("ttl").value; saveCfg(); };
 $("maxmsgs").onchange = () => { cfg.maxMsgs = +$("maxmsgs").value; saveCfg(); };
+$("maxmedia").onchange = () => { cfg.maxMediaMB = +$("maxmedia").value; saveCfg(); medCap(); };
 $("purge").onclick = (e) => confirmTwice(e.currentTarget, "Toca otra vez para vaciar", () => { purge(true); $("purge").textContent = "Vaciar el buzón ahora"; delete $("purge").dataset.sure; });
 $("wipe").onclick = (e) => confirmTwice(e.currentTarget, "Toca otra vez para borrar todo", async () => {
   for (const k of Object.keys(mail)) { KV.set("mail:" + k, null); delete mail[k]; }
@@ -459,7 +480,7 @@ setInterval(render, 5000);
   medMeta = (await KV.get("medmeta")) || [];
   setInterval(() => { const lim = Date.now() - 26 * 3600e3; let ch = false; for (let i = medMeta.length - 1; i >= 0; i--) if (medMeta[i].kind === "story" && medMeta[i].ts < lim) { medDrop(medMeta[i]); medMeta.splice(i, 1); ch = true; } if (ch) KV.set("medmeta", medMeta); }, 600000);
   for (const id of Object.keys(users)) mail[id] = (await KV.get("mail:" + id)) || [];
-  cfg.code = slug(CONFIG.SALA); if (window.idPanel) idPanel(); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs);
+  cfg.code = slug(CONFIG.SALA); if (window.idPanel) idPanel(); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs); $("maxmedia").value = String(cfg.maxMediaMB || 1500); setInterval(medCap, 3600e3); setTimeout(() => { medCap(); hubKey().then(async (k) => { const e = $("hk"); if (e) e.textContent = "Huella del servidor: " + hex(await crypto.subtle.digest("SHA-256", fromB64(k.pub))).slice(0, 16); }); }, 4000);
   setPill(false, "Cerrado"); render(); purge(false);
   if (!KV.ok()) showErr("Este navegador no deja guardar datos. No cierres ni recargues la página.");
   if (!ZP_OLD && !Object.keys(users).length) { const p = $("mig-panel"); p.hidden = false; p.append(migrateButton("Traer los datos del servidor anterior", "servidor", () => location.reload(), true)); return; }
@@ -484,3 +505,28 @@ function movedHub() {
     h("h1", { style: "margin:0;font-size:1.3rem" }, "Este servidor se mudó"), h("p", { class: "hint" }, "Ábrelo en la nueva dirección:"), h("div", { class: "panel mono", style: "font-size:.85rem;word-break:break-all" }, ZP.nuevo + "/servidor.html"),
     h("button", { class: "btn", type: "button", onclick: () => { location.href = ZP.nuevo + "/servidor.html"; } }, "Abrir"))));
 }
+
+
+/* ---------- respaldo: guarda todo lo del servidor en un archivo y lo vuelve a cargar ---------- */
+async function backupExport(withMedia) {
+  const st = $("bk-st"); st.textContent = "Preparando el respaldo…"; const keys = await KV.keys(), parts = ['{"v":1,"at":' + Date.now() + ',"media":' + !!withMedia + ',"kv":{']; let first = true, n = 0;
+  for (const k of keys) {
+    if (typeof k !== "string") continue; if (!withMedia && (k.startsWith("blob:") || k.startsWith("med:"))) continue;
+    const v = await KV.get(k); if (v == null) continue; parts.push((first ? "" : ",") + JSON.stringify(k) + ":" + JSON.stringify(v)); first = false; n++;
+  }
+  parts.push("}}"); const blob = new Blob(parts, { type: "application/json" }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "respaldo-zeply-" + new Date().toISOString().slice(0, 10) + (withMedia ? "-completo" : "") + ".json"; document.body.append(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000);
+  st.textContent = "Respaldo listo: " + n + " registros (" + Math.round(blob.size / 1e5) / 10 + " MB). Guárdalo en un lugar privado: incluye las claves del servidor.";
+}
+async function backupImport(file) {
+  const st = $("bk-st");
+  try {
+    st.textContent = "Leyendo el archivo…"; const d = JSON.parse(await file.text()); if (!d || d.v !== 1 || !d.kv || typeof d.kv !== "object") throw new Error("formato");
+    const ks = Object.keys(d.kv); if (!ks.includes("users")) throw new Error("sin cuentas");
+    if (!confirm("Esto reemplaza los datos actuales del servidor (" + ks.length + " registros). ¿Continuar?")) { st.textContent = "Cancelado."; return; }
+    let i = 0; for (const k of ks) { await KV.set(k, d.kv[k]); if (++i % 50 === 0) st.textContent = "Cargando… " + i + "/" + ks.length; }
+    st.textContent = "Listo. Recargando…"; setTimeout(() => location.reload(), 1200);
+  } catch (e) { st.textContent = "No se pudo cargar el respaldo: " + (e && e.message === "formato" ? "el archivo no es un respaldo de Zeply." : e && e.message === "sin cuentas" ? "no tiene cuentas." : "archivo dañado."); }
+}
+$("bk-light").onclick = () => backupExport(false); $("bk-full").onclick = () => backupExport(true);
+$("bk-file").onchange = () => { const f = $("bk-file").files[0]; $("bk-file").value = ""; if (f) backupImport(f); };

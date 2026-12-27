@@ -67,6 +67,23 @@
       </label>
       <button class="btn ghost" id="purge">Vaciar el buzón ahora</button>
     </div>
+    <div class="panel">
+      <b>Música y videos</b>
+      <label class="field" for="maxmedia">Espacio máximo para música y videos
+        <select id="maxmedia"><option value="500">500 MB</option><option value="1500">1,5 GB</option><option value="3000">3 GB</option><option value="6000">6 GB</option></select>
+      </label>
+      <p class="hint" id="med-use">En uso: calculando…</p>
+      <p class="hint">Al llegar al máximo se borra lo más antiguo.</p>
+    </div>
+    <div class="panel">
+      <b>Respaldo</b>
+      <p class="hint" id="hk">Huella del servidor: calculando…</p>
+      <button class="btn ghost" id="bk-light" type="button">Respaldar cuentas y datos</button>
+      <button class="btn ghost" id="bk-full" type="button">Respaldar todo, con música y videos</button>
+      <label class="btn ghost" for="bk-file" style="text-align:center">Cargar un respaldo</label>
+      <input id="bk-file" type="file" accept="application/json,.json" hidden>
+      <p class="hint" id="bk-st">Haz un respaldo antes de limpiar el navegador o cambiar de teléfono. El archivo incluye las claves del servidor: guárdalo en privado.</p>
+    </div>
 
     <div class="panel">
       <b>Avisos con la app cerrada (opcional)</b>

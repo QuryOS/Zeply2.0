@@ -51,6 +51,7 @@ const KV = (function () {
         } catch (e) { res(); }
       });
     },
+    keys() { return new Promise((res) => { if (!db) return res(Object.keys(mem)); try { const q = db.transaction("kv").objectStore("kv").getAllKeys(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); } catch (e) { res([]); } }); },
     ok() { return !!db; }
   };
 })();
