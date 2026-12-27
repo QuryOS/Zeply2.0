@@ -25,7 +25,7 @@ async function mdUpload(x) {
     const r = await hubReq({ t: "bput", id: x.id, i, n: x.n, d: enc.slice(i * 600000, (i + 1) * 600000), meta: i === 0 ? { link: x.link || "", purl: x.purl || "", mime: x.mime, name: x.name, text: x.text, dur: x.dur, cover: x.cover || "", gn: x.gn || "", kind: x.kind, poster: x.poster || "" } : undefined, to: 45000 });
     if (!Array.isArray(r) || r[0] !== 1) return false; x.pct = Math.round(((i + 1) / x.n) * 100); MDV.refresh && MDV.refresh();
   }
-  x.up = true; await KV.set("mdu:" + x.id, null); mdSave(); return true;
+  x.up = true; await KV.set("mdu:" + x.id, null); await KV.set("mdd:" + x.id, null); mdSave(); return true; /* ya esta en el servidor: se libera la copia de este telefono */
 }
 async function mdSongSync() {
   let pending = false;
@@ -34,6 +34,7 @@ async function mdSongSync() {
     for (const x of MD.mine.filter((y) => y.kind === kd && y.hub)) {
       const r = l.find((z) => z.id === x.id);
       if (!r || !r.done) { if (!(await mdUpload(x))) { pending = true; continue; } } else if (!x.up) { x.up = true; mdSave(); }
+      if (r && r.done && !x.cl) { x.cl = true; await KV.set("mdd:" + x.id, null); await KV.set("mdu:" + x.id, null); mdSave(); } /* limpia la copia local de lo que ya esta en el servidor */
       if (!x.sent) { x.sent = true; privTargets("media").forEach((u) => sendSlow(u, () => mdPayload(x))); mdSave(); }
       if (pub !== !!(r && r.done && r.pub)) hubSend({ t: "bpub", id: x.id, pub, mk: pub ? x.mk : "" });
       MDV.refresh && MDV.refresh();

@@ -778,3 +778,7 @@ body.has-mini .gv-box.mini:not([style*="left: "]) { left: 10px; }
 .wp-fc { flex: none; padding: 6px 12px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 10%, var(--bg)); font-size: .9rem; white-space: nowrap; } .wp-fc.on { background: var(--accent); color: #fff; }
 .wp-media { display: flex; gap: 10px; } .wp-media .btn { flex: 1; }
 .wp-prev .pf-play { position: absolute; inset: 0; margin: auto; }
+
+.wp-comp2 { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 10px; border: 1px solid color-mix(in srgb, var(--fg) 18%, var(--bg)); border-radius: 99px; }
+.wp-comp2 .wp-t { flex: 1; min-width: 0; text-align: left; padding: 8px 6px; color: var(--muted, #8a94a6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wp-comp2 .wp-i { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--accent); font-weight: 800; font-size: 1.05rem; } .wp-comp2 .wp-i svg { width: 24px; height: 24px; } .wp-comp2 .wp-i:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }

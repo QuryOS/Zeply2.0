@@ -13,7 +13,18 @@ const RX = {
   angry: { n: "Me enoja", e: "\u{1F621}", cp: "1f621" },
   broken: { n: "Corazón roto", e: "\u{1F494}", cp: "1f494" },
 };
-const rxIcon = (k) => { const x = RX[k], sp = document.createElement("span"); sp.className = "rxi txt"; sp.textContent = x.e; return sp; };
+/* emoji del telefono al instante; la version animada de Noto se baja una sola vez en segundo plano y queda guardada, asi el selector abre sin esperar */
+const RXA = {}, rxUrl = (k) => "https://fonts.gstatic.com/s/e/notoemoji/latest/" + RX[k].cp + "/512.webp";
+function rxPreload() {
+  try { if ((navigator.connection && navigator.connection.saveData) || localStorage.getItem("zp-rxa") === "off") return; } catch (e) {}
+  Object.keys(RX).forEach((k, i) => setTimeout(() => { const im = new Image(); im.decoding = "async"; im.onload = () => { RXA[k] = true; }; im.src = rxUrl(k); }, i * 1500));
+}
+addEventListener("load", () => setTimeout(rxPreload, 7000));
+const rxIcon = (k, anim) => {
+  const x = RX[k], sp = document.createElement("span"); sp.className = "rxi txt"; sp.textContent = x.e;
+  if (anim && RXA[k]) { const im = new Image(); im.className = "rxi"; im.alt = x.n; im.decoding = "async"; im.onerror = () => sp.replaceChildren(x.e); im.src = rxUrl(k); sp.className = "rxi"; sp.replaceChildren(im); }
+  return sp;
+};
 Object.assign(ICON, {
   copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   reply: '<svg viewBox="0 0 24 24"><path d="M10 6L4 12l6 6M4 12h10a6 6 0 0 1 6 6v1"/></svg>',
@@ -76,7 +87,7 @@ function msgMenu(m, cid, bb) {
     m.tmp ? null : act("pin", pinned ? "Quitar fijado" : "Fijar", () => pinMsg(cid, m)));
   const bottom = h("div", { class: "mbot" }, act("reply", "Responder", () => setReply(m, cid)), canFwd ? act("fwd", "Reenviar", () => fwdPick(m)) : null);
   const mine = (m.re || {})[S.me.id];
-  const bar = h("div", { class: "rxbar" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (mine === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.05 + i * 0.045) + "s", onclick: () => { close(); rxSet(cid, m, k); } }, rxIcon(k))));
+  const bar = h("div", { class: "rxbar" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (mine === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.05 + i * 0.045) + "s", onclick: () => { close(); rxSet(cid, m, k); } }, rxIcon(k, true))));
   const ghost = bb ? bb.cloneNode(true) : h("div");
   ghost.classList.remove("pop"); ghost.classList.add("mghost"); ghost.style.cssText = "left:" + r.left + "px;top:" + r.top + "px;width:" + r.width + "px;max-height:" + Math.min(r.height, innerHeight * 0.5) + "px";
   const ov = h("div", { class: "mmenu", onclick: (e) => { if (e.target === ov || e.target === ghost) close(); } }, top, ghost, bar, bottom);

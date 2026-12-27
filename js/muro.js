@@ -108,7 +108,7 @@ async function wpUpload(id, r, onp) {
 }
 
 /* ---------- redactar ---------- */
-function wpCompose(after) {
+function wpCompose(after, mode) {
   let img = null, vid = null, bg = "", font = "", busy = false; stFontsLoad();
   const ta = h("textarea", { id: "wp-text", rows: 6, maxlength: 1000, placeholder: "¿Qué estás pensando?", "aria-label": "Texto de la publicación" }), stage = h("div", { class: "wp-stage" }, ta), prev = h("div", { class: "wp-prev", hidden: true });
   const bgRow = h("div", { class: "wp-bgs", role: "group", "aria-label": "Color de fondo" }, WP_BGS.map(([id, css]) => h("button", { class: "wp-bgc", type: "button", "data-id": id, "aria-label": id ? "Fondo de color" : "Sin fondo", style: css ? "background:" + css : "", onclick: () => { bg = id; paint(); } }, id ? null : ico("close"))));
@@ -135,7 +135,7 @@ function wpCompose(after) {
       try { const r = await compressVideo(f, (pc) => { bar.style.transform = "scaleX(" + pc + ")"; lb.textContent = "Preparando video… " + Math.round(pc * 100) + "%"; }, { maxd: 60, side: 480, vbps: 520000, cap: 6500000 }); msg.remove(); vid = r; img = null; paint(); }
       catch (e) { msg.remove(); toast(e && e.message === "largo" ? "El video es muy pesado. Elige uno más corto." : "No se pudo preparar el video."); } }; inp.click(); };
   openOverlay(h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")), h("span", { class: "stc-n" }, "Nueva publicación"), pub), h("div", { class: "sk-body pk" }, stage, prev, bgRow, fontRow, h("div", { class: "wp-media" }, h("button", { class: "btn ghost", type: "button", onclick: pickImg }, ico("imgadd"), " Foto"), h("button", { class: "btn ghost", type: "button", onclick: pickVid }, ico("video"), " Video")))));
-  paint();
+  paint(); if (mode === "img") setTimeout(pickImg, 60); else if (mode === "vid") setTimeout(pickVid, 60); else if (mode === "txt") { bg = "a"; paint(); }
 }
 
 /* ---------- el muro vive en el perfil ---------- */
@@ -149,7 +149,8 @@ function wpProfile(c, mine, oldPosts, oldCard) {
   }
   const refresh = () => { paint(); wpStats(all(), paint); };
   wpRepaint = () => { if (box.isConnected) refresh(); };
-  const top = mine ? h("button", { class: "wp-comp", type: "button", onclick: () => wpCompose(() => wpRefresh()) }, avatarEl(S.me, "av sm"), h("span", null, "¿Qué estás pensando?"), ico("imgadd")) : null;
+  const go2 = (m) => () => wpCompose(() => wpRefresh(), m);
+  const top = mine ? h("div", { class: "wp-comp2" }, avatarEl(S.me, "av sm"), h("button", { class: "wp-t", type: "button", onclick: go2("") }, "¿Qué estás pensando?"), h("button", { class: "wp-i", type: "button", "aria-label": "Publicar una foto", onclick: go2("img") }, ico("imgadd")), h("button", { class: "wp-i", type: "button", "aria-label": "Publicar un video", onclick: go2("vid") }, ico("video")), h("button", { class: "wp-i aa", type: "button", "aria-label": "Publicar texto con color", onclick: go2("txt") }, "Aa")) : null;
   wpLoad().then(refresh);
   return h("div", { class: "wp-pfbox" }, top, box);
 }
