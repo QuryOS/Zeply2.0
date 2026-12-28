@@ -16,7 +16,7 @@ async function mdHomeData() {
   Object.keys(MD.from).forEach((u) => { if (S.contacts[u]) MD.from[u].filter((x) => x.kind === "song").forEach((x) => map.set(u + ":" + x.id, Object.assign({ uid: u }, x))); });
   MD.mine.filter((x) => x.kind === "song").forEach((x) => map.set(S.me.id + ":" + x.id, Object.assign({ uid: S.me.id }, x)));
   const pub = await hubReq({ t: "mfeed", kind: "song" });
-  if (Array.isArray(pub)) pub.forEach((x) => { const k = x.uid + ":" + x.id; map.set(k, Object.assign({ hub: 1 }, map.get(k) || {}, x)); });
+  if (Array.isArray(pub)) pub.forEach((x) => { const k = x.uid + ":" + x.id; map.set(k, Object.assign({ hub: 1 }, map.get(k) || {}, x, { up: true })); });
   const all = [...map.values()]; const need = all.filter((x) => x.lk === undefined).slice(0, 80);
   if (need.length) { const st = await hubReq({ t: "mstat", items: need.map((x) => [x.uid, x.id]) }); if (Array.isArray(st)) st.forEach((s) => { const it = map.get(s.uid + ":" + s.id); if (it) { it.lk = s.lk; it.liked = !!s.me; } }); }
   return all;
@@ -31,7 +31,7 @@ function musicHome() {
   const card = (it, list, i, big) => { const el = h("button", { class: "md-card" + (big ? " lg" : ""), type: "button", onclick: () => mpPlay(list, i) }, mdCover2(it, "md-cv card"), h("b", null, it.name || "Canción"), h("span", null, mdWho(it))); rows.push({ key: mdKey(it), el }); return el; };
   const lrow = (it, list, i) => {
     const b = h("button", { class: "md-pb", type: "button", "aria-label": "Reproducir " + it.name }, icon("play")); b.onclick = (e) => { e.stopPropagation(); mpPlay(list, i); };
-    const el = h("div", { class: "md-row", onclick: () => mpPlay(list, i) }, h("div", { class: "md-cw" }, mdCover2(it), h("span", { class: "md-ov2" }, b)), h("div", { class: "md-t" }, h("b", null, it.name || "Canción"), h("span", null, it.hub && it.uid === S.me.id && !it.up ? "Subiendo… " + (it.pct || 0) + "%" : [it.text, mdWho(it)].filter(Boolean).join(" · ") + (it.gn ? " · " + it.gn : ""))), more(it));
+    const el = h("div", { class: "md-row", onclick: () => mpPlay(list, i) }, h("div", { class: "md-cw" }, mdCover2(it), h("span", { class: "md-ov2" }, b)), h("div", { class: "md-t" }, h("b", null, it.name || "Canción"), h("span", null, it.hub && it.uid === S.me.id && !it.up ? mdUpTxt(it) : [it.text, mdWho(it), it.vw > 0 ? it.vw + (it.vw === 1 ? " reproducción" : " reproducciones") : ""].filter(Boolean).join(" · ") + (it.gn ? " · " + it.gn : ""))), more(it));
     rows.push({ key: mdKey(it), el, b }); return el;
   };
   const sec = (title, node) => h("section", { class: "md-sec" }, h("h3", null, title), node);

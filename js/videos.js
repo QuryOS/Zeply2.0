@@ -41,7 +41,11 @@ function gvEnsure() {
   box.addEventListener("pointerup", () => { if (down && !drag && GV.mode === "mini") gvExpand(); down = false; });
   document.body.append(box); GV.v = v; GV.fr = fr; GV.box = box;
 }
+const VSEEN = new Set();
+function vCount(it) { if (!it || !it.hub || !S.hubOk) return; const k = vKey(it); if (VSEEN.has(k)) return; VSEEN.add(k); hubSend({ t: "mview", uid: it.uid, id: it.id }); }
+const vViews = (it) => (it.vw > 0 ? it.vw + (it.vw === 1 ? " visualización" : " visualizaciones") : "");
 async function gvPlay(it, list) {
+  vCount(it);
   gvEnsure(); GV.it = it; GV.list = list || [it]; const my = ++GV.tok; musicStop(); mdStop(); if (typeof MPS !== "undefined") mpEmit();
   if (GV.url) { try { GV.v.pause(); } catch (e) {} URL.revokeObjectURL(GV.url); GV.url = ""; }
   GV.v.removeAttribute("src"); GV.fr.removeAttribute("src"); GV.v.poster = vPoster(it); GV.isFr = false;
@@ -86,14 +90,14 @@ async function watchVideo(first, list, reopen) {
   const paintInfo = (it) => {
     cur = it; title.textContent = it.name || "Video"; const mine = it.uid === S.me.id, subd = !!VX.subs[it.uid];
     const sb = mine ? null : h("button", { class: "btn sm" + (subd ? " ghost" : ""), type: "button", onclick: async () => { await vSub(it.uid, mdWho(it), !VX.subs[it.uid]); paintInfo(it); } }, subd ? "Suscrito" : "Suscribirme");
-    who.replaceChildren(mdAv(it), h("div", { class: "md-t" }, h("b", null, mdWho(it)), h("span", null, mdAgo(it.ts) + (it.dur ? " · " + mdFmt(it.dur) : it.link ? " · Enlace" : ""))), sb);
+    who.replaceChildren(mdAv(it), h("div", { class: "md-t" }, h("b", null, mdWho(it)), h("span", null, mdAgo(it.ts) + (it.dur ? " · " + mdFmt(it.dur) : it.link ? " · Enlace" : "") + (vViews(it) ? " · " + vViews(it) : ""))), sb);
     const lk = h("button", { class: "wp-a" + (VX.fav[vKey(it)] ? " on" : ""), type: "button", onclick: async () => { if (!S.hubOk) return toast("Sin conexión con el servidor."); await vLike(it, !VX.fav[vKey(it)]); paintInfo(it); } }, ico("star"), h("span", null, VX.fav[vKey(it)] ? "En favoritos" : "Favorito"), it.lk ? h("small", null, it.lk) : null);
     acts.replaceChildren(lk, h("button", { class: "wp-a", type: "button", onclick: () => vShare(it) }, ico("share"), h("span", null, "Compartir")), document.pictureInPictureEnabled && !(it.link && vLinkInfo(it.link) && vLinkInfo(it.link).t !== "file") ? h("button", { class: "wp-a", type: "button", onclick: async () => { if (!(await gvPip())) toast("Primero espera a que cargue el video."); } }, ico("expand"), h("span", null, "Flotar")) : null, it.link ? h("a", { class: "wp-a", href: it.link, target: "_blank", rel: "noopener noreferrer" }, ico("link"), h("span", null, "Abrir enlace")) : null);
     vComments(cms, it);
     const others = (list || []).filter((x) => vKey(x) !== vKey(it)); mh.hidden = !others.length;
     more.replaceChildren(...others.map((x) => h("button", { class: "wp-r", type: "button", onclick: () => { gvPlay(x, list); paintInfo(x); } }, h("div", { class: "wp-rt" }, vPoster(x) ? h("img", { alt: "", src: vPoster(x), referrerpolicy: "no-referrer" }) : null, x.dur ? h("em", null, mdFmt(x.dur)) : null), h("div", { class: "md-t" }, h("b", null, x.name || "Video"), h("span", null, mdWho(x) + " · " + mdAgo(x.ts))))));
   };
-  hubReq({ t: "mstat", items: [[first.uid, first.id]] }).then((r) => { const x = Array.isArray(r) && r[0]; if (x && cur && vKey(cur) === vKey(first)) { first.lk = x.lk; if (x.me) first.liked = true; if (x.me) { VX.fav[vKey(first)] = VX.fav[vKey(first)] || { uid: first.uid, id: first.id, kind: "video", hub: 1, mk: first.mk, n: first.n, mime: first.mime, name: first.name, poster: first.poster, dur: first.dur, ts: first.ts, an: mdWho(first) }; } paintInfo(first); } });
+  hubReq({ t: "mstat", items: [[first.uid, first.id]] }).then((r) => { const x = Array.isArray(r) && r[0]; if (x && cur && vKey(cur) === vKey(first)) { first.lk = x.lk; first.vw = x.vw; if (x.me) first.liked = true; if (x.me) { VX.fav[vKey(first)] = VX.fav[vKey(first)] || { uid: first.uid, id: first.id, kind: "video", hub: 1, mk: first.mk, n: first.n, mime: first.mime, name: first.name, poster: first.poster, dur: first.dur, ts: first.ts, an: mdWho(first) }; } paintInfo(first); } });
   openOverlay(ov, () => { if (GV.mode === "full") gvToMini(); });
   requestAnimationFrame(() => { gvEnsure(); if (reopen && GV.it) { paintInfo(GV.it); } else { paintInfo(first); gvPlay(first, list); } gvFullAt(slot); setTimeout(gvPaint, 260); });
 }
@@ -103,7 +107,7 @@ async function vidData(kind) {
   const map = new Map();
   Object.keys(MD.from).forEach((u) => { if (S.contacts[u]) MD.from[u].filter((x) => x.kind === kind).forEach((x) => map.set(u + ":" + x.id, Object.assign({ uid: u }, x))); });
   MD.mine.filter((x) => x.kind === kind).forEach((x) => map.set(S.me.id + ":" + x.id, Object.assign({ uid: S.me.id }, x)));
-  const pub = await hubReq({ t: "mfeed", kind }); if (Array.isArray(pub)) pub.forEach((x) => { const k = x.uid + ":" + x.id; map.set(k, Object.assign({ hub: kind === "video" ? 1 : 0 }, map.get(k) || {}, x)); });
+  const pub = await hubReq({ t: "mfeed", kind }); if (Array.isArray(pub)) pub.forEach((x) => { const k = x.uid + ":" + x.id; map.set(k, Object.assign({ hub: kind === "video" ? 1 : 0 }, map.get(k) || {}, x, { up: true })); });
   return [...map.values()].sort((a, b) => b.ts - a.ts);
 }
 function videoHome() {
@@ -115,7 +119,7 @@ function videoHome() {
   const menu = (it, reload) => { const mine = it.uid === S.me.id, its = [{ label: "Compartir", fn: () => vShare(it) }]; if (mine) its.push({ label: "Eliminar", danger: true, confirm: true, fn: () => { if (GV.it && vKey(GV.it) === vKey(it)) gvClose(); mdDel(it.id); cache = {}; paint(); } }); else its.push({ label: VX.subs[it.uid] ? "Cancelar suscripción" : "Suscribirme a " + mdWho(it), fn: async () => { await vSub(it.uid, mdWho(it), !VX.subs[it.uid]); if (tab === "u") paint(); } }); sheet(its); };
   const card = (it, list) => h("article", { class: "yt-card" },
     h("button", { class: "yt-th", type: "button", "aria-label": "Ver " + (it.name || "video"), onclick: () => watchVideo(it, list) }, vPoster(it) ? h("img", { alt: "", src: vPoster(it), referrerpolicy: "no-referrer" }) : mdCover(it, "md-cv yt-ph"), it.dur ? h("em", null, mdFmt(it.dur)) : null),
-    h("div", { class: "yt-info" }, mdAv(it), h("button", { class: "yt-t", type: "button", onclick: () => watchVideo(it, list) }, h("b", null, it.name || "Video"), h("span", null, mdWho(it) + " · " + mdAgo(it.ts) + (it.hub && it.uid === S.me.id && !it.up ? " · Subiendo " + (it.pct || 0) + "%" : ""))), h("button", { class: "md-mo", type: "button", "aria-label": "Más", onclick: () => menu(it) }, icon("more"))));
+    h("div", { class: "yt-info" }, mdAv(it), h("button", { class: "yt-t", type: "button", onclick: () => watchVideo(it, list) }, h("b", null, it.name || "Video"), h("span", null, mdWho(it) + " · " + mdAgo(it.ts) + (vViews(it) ? " · " + vViews(it) : "") + (it.hub && it.uid === S.me.id && !it.up ? " · " + mdUpTxt(it) : ""))), h("button", { class: "md-mo", type: "button", "aria-label": "Más", onclick: () => menu(it) }, icon("more"))));
   const feed = (list, empty) => (list.length ? h("div", { class: "yt-feed" }, list.map((x) => card(x, list))) : h("p", { class: "md-empty" }, empty || "Nada por aquí todavía."));
   async function shorts(list) {
     if (!list.length) return h("p", { class: "md-empty" }, "Nada por aquí todavía.");

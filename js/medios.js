@@ -19,13 +19,24 @@ async function mdAddSong(o) {
   MD.mine.push({ id, ts: Date.now(), kind: "song", hub: 1, mime: o.mime, name: clean(o.name, 60) || "Canción", text: clean(o.text, 60), dur: Math.round(o.dur || 0), size: o.bytes.length, n, mk: toB64(raw), up: false, sent: false, cover: o.cover || "", gn: MD_GENRES.includes(o.gn) ? o.gn : "" });
   mdSave(); mdReconcileSoon(); return true;
 }
+const MD_ERR = { datos: "archivo no válido", enlace: "enlace no válido", formato: "formato no admitido", cuota: "llegaste al límite del servidor", red: "sin conexión con el servidor", falta: "se perdió el archivo, elimínalo y súbelo otra vez" };
+const mdUpTxt = (it) => (it.err ? "No se subió: " + (MD_ERR[it.err] || it.err) : "Subiendo… " + (it.pct || 0) + "%");
 async function mdUpload(x) {
-  const enc = await KV.get("mdu:" + x.id); if (!enc) return false;
+  let enc = await KV.get("mdu:" + x.id);
+  if (!enc) { /* sin copia cifrada: se rehace desde la copia original con la misma clave */
+    const dd = await KV.get("mdd:" + x.id);
+    if (dd && dd.blob && x.mk) {
+      try { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await crypto.subtle.importKey("raw", fromB64(x.mk), "AES-GCM", false, ["encrypt"]), new Uint8Array(await dd.blob.arrayBuffer()))); const bl = new Uint8Array(12 + ct.length); bl.set(iv); bl.set(ct, 12); enc = toB64(bl); x.n = Math.ceil(enc.length / 600000); if (x.n > 16) enc = null; } catch (e) { enc = null; }
+    }
+    if (!enc) { x.err = "falta"; mdSave(); MDV.refresh && MDV.refresh(); return false; }
+  }
+  x.err = ""; x.pct = 0;
   for (let i = 0; i < x.n; i++) {
     const r = await hubReq({ t: "bput", id: x.id, i, n: x.n, d: enc.slice(i * 600000, (i + 1) * 600000), meta: i === 0 ? { link: x.link || "", purl: x.purl || "", mime: x.mime, name: x.name, text: x.text, dur: x.dur, cover: x.cover || "", gn: x.gn || "", kind: x.kind, poster: x.poster || "" } : undefined, to: 45000 });
-    if (!Array.isArray(r) || r[0] !== 1) return false; x.pct = Math.round(((i + 1) / x.n) * 100); MDV.refresh && MDV.refresh();
+    if (!Array.isArray(r) || r[0] !== 1) { x.err = Array.isArray(r) ? r[1] || "datos" : "red"; if (x.err === "red") x.err = ""; mdSave(); MDV.refresh && MDV.refresh(); return false; }
+    x.pct = Math.round(((i + 1) / x.n) * 100); MDV.refresh && MDV.refresh();
   }
-  x.up = true; await KV.set("mdu:" + x.id, null); await KV.set("mdd:" + x.id, null); mdSave(); return true; /* ya esta en el servidor: se libera la copia de este telefono */
+  x.up = true; x.err = ""; await KV.set("mdu:" + x.id, null); await KV.set("mdd:" + x.id, null); mdSave(); return true; /* ya esta en el servidor: se libera la copia de este telefono */
 }
 async function mdSongSync() {
   let pending = false;
@@ -158,9 +169,11 @@ async function mdDownload(it) {
     MDC[k] = f; MDK.push(k); while (MDK.length > 4) delete MDC[MDK.shift()]; return f;
   } catch (e) { return null; }
 }
+const MDSEEN = new Set();
 async function mpPlay(list, i) {
   const it = list[i]; if (!it) return; const key = it.uid + ":" + it.id;
   if (MP.key === key && MP.a) { if (MP.a.paused) MP.a.play().catch(() => {}); else MP.a.pause(); return mpEmit(); }
+  if (it.hub && S.hubOk && !MDSEEN.has(key)) { MDSEEN.add(key); hubSend({ t: "mview", uid: it.uid, id: it.id }); }
   musicStop(); if (typeof gvClose === "function") gvClose(); const keep = list; mdStop(true); Object.assign(MP, { list: keep, i, key, it, loading: true, pct: 0 }); mpEmit();
   const f = await mdFull(it); if (MP.key !== key) return; MP.loading = false;
   if (!f) { mdStop(); return toast("No se pudo cargar la canción."); }
@@ -221,7 +234,7 @@ function mediaViewClassic(kind) {
   const moreBtn = (it) => (it.uid === S.me.id ? h("button", { class: "md-mo", type: "button", "aria-label": "Más", onclick: (e) => { e.stopPropagation(); del(it); } }, icon("more")) : null);
   const rowSong = (it, i) => {
     const key = it.uid + ":" + it.id, b = h("button", { class: "md-pb", type: "button", "aria-label": "Reproducir " + it.name }, icon("play"));
-    const el = h("div", { class: "md-row", onclick: () => mpPlay(shown, i) }, h("div", { class: "md-cw" }, mdCover(it), h("span", { class: "md-ov2" }, b)), h("div", { class: "md-t" }, h("b", null, it.name || "Canción"), h("span", null, it.hub && it.uid === S.me.id && !it.up ? "Subiendo… " + (it.pct || 0) + "%" : [it.text, mdWho(it)].filter(Boolean).join(" · "))), h("em", { class: "md-d" }, it.dur ? mdFmt(it.dur) : ""), moreBtn(it));
+    const el = h("div", { class: "md-row", onclick: () => mpPlay(shown, i) }, h("div", { class: "md-cw" }, mdCover(it), h("span", { class: "md-ov2" }, b)), h("div", { class: "md-t" }, h("b", null, it.name || "Canción"), h("span", null, it.hub && it.uid === S.me.id && !it.up ? mdUpTxt(it) : [it.text, mdWho(it), it.vw > 0 ? it.vw + (it.vw === 1 ? " reproducción" : " reproducciones") : ""].filter(Boolean).join(" · "))), h("em", { class: "md-d" }, it.dur ? mdFmt(it.dur) : ""), moreBtn(it));
     b.onclick = (e) => { e.stopPropagation(); mpPlay(shown, i); }; rows.push({ key, el, b }); return el;
   };
   const rowClip = (it) => h("article", { class: "yt-card" },

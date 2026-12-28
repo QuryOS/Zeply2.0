@@ -129,9 +129,9 @@ async function handle(conn, d) {
   if (!d || typeof d.t !== "string") return;
   const m = conn._m, now = Date.now();
   if (now - m.win > 10000) { m.win = now; m.n = 0; }
-  if (d.t !== "ack" && ++m.n > 120) { send(conn, { t: "err", code: "rate" }); return; }
+  if (d.t !== "ack" && ++m.n > 600) { send(conn, { t: "err", code: "rate", id: d.t === "send" && d.env ? d.env.id : undefined }); return; }
   if (d.t === "ping") { send(conn, { t: "pong" }); return; }
-  if (d.t === "send" && m.authed) { if (now - (m.sw || 0) > 60000) { m.sw = now; m.sn = 0; } if (++m.sn > 150) { send(conn, { t: "err", code: "rate" }); return; } }
+  if (d.t === "send" && m.authed) { if (now - (m.sw || 0) > 60000) { m.sw = now; m.sn = 0; } if (++m.sn > 600) { send(conn, { t: "err", code: "rate", id: d.env && d.env.id }); return; } }
   if (d.t === "register") {
     const hr = Date.now() - 3600e3; regLog = regLog.filter((x) => x > hr);
     if ((m.reg = (m.reg || 0) + 1) > 3 || regLog.length >= (cfg.regPerHour || 60)) { send(conn, { t: "err", code: "rate" }); return; } regLog.push(Date.now());
@@ -195,11 +195,11 @@ async function handle(conn, d) {
   if (d.t === "blist") { const bk = d.kind === "video" ? "video" : "song"; send(conn, { t: "blist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id && x.kind === bk).map((x) => ({ id: x.id, done: !!x.done, pub: !!x.pub })) }); return; }
   if (d.t === "bput") {
     const id = String(d.id || ""), i = d.i | 0, n = d.n | 0;
-    if (!id || id.length > 40 || n < 1 || n > 16 || i < 0 || i >= n || typeof d.d !== "string" || d.d.length > 700000) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
+    if (!id || id.length > 40 || n < 1 || n > 16 || i < 0 || i >= n || typeof d.d !== "string" || d.d.length > 700000) { send(conn, { t: "bput", rid: d.rid, list: [0, "datos"] }); return; }
     let x = medMeta.find((y) => y.uid === m.id && y.id === id);
     if (i === 0) {
-      const mt = d.meta || {}, kd = mt.kind === "story" ? "story" : mt.kind === "wall" ? "wall" : mt.kind === "video" ? "video" : "song", isL = kd === "video" && mt.mime === "link"; if (isL && !(n === 1 && /^https:\/\/[^\s<>"']{4,400}$/.test(String(mt.link || "")))) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; } if (!isL && !(kd !== "song" ? ["video/webm", "video/mp4"] : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/x-m4a"]).includes(mt.mime)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
-      if (!x && medMeta.filter((y) => y.uid === m.id && y.kind === kd && (y.mime === "link") === isL).length >= (kd === "story" ? 6 : kd === "wall" ? 12 : isL ? 30 : kd === "video" ? 10 : 20)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
+      const mt = d.meta || {}, kd = mt.kind === "story" ? "story" : mt.kind === "wall" ? "wall" : mt.kind === "video" ? "video" : "song", isL = kd === "video" && mt.mime === "link"; if (isL && !(n === 1 && /^https:\/\/[^\s<>"']{4,400}$/.test(String(mt.link || "")))) { send(conn, { t: "bput", rid: d.rid, list: [0, "enlace"] }); return; } if (!isL && !(kd !== "song" ? ["video/webm", "video/mp4"] : ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/x-m4a"]).includes(mt.mime)) { send(conn, { t: "bput", rid: d.rid, list: [0, "formato"] }); return; }
+      if (!x && medMeta.filter((y) => y.uid === m.id && y.kind === kd && (y.mime === "link") === isL).length >= (kd === "story" ? 6 : kd === "wall" ? 12 : isL ? 30 : kd === "video" ? 10 : 20)) { send(conn, { t: "bput", rid: d.rid, list: [0, "cuota"] }); return; }
       const u = users[m.id], meta = { uid: m.id, id, kind: kd, ts: x ? x.ts : Date.now(), name: String(mt.name || "").slice(0, 60), text: String(mt.text || "").slice(0, 60), dur: Math.min(+mt.dur || 0, 1800), mime: mt.mime, n, done: false, pub: false, poster: kd === "video" && typeof mt.poster === "string" && mt.poster.length <= 40000 ? mt.poster : "", gn: GENRES.includes(mt.gn) ? mt.gn : "", cover: typeof mt.cover === "string" && mt.cover.length <= 40000 && /^[A-Za-z0-9+\/=]*$/.test(mt.cover) ? mt.cover : "", likes: x && x.likes ? x.likes : {}, link: isL ? String(mt.link) : "", purl: isL && /^https:\/\/[^\s<>"']{4,300}$/.test(String(mt.purl || "")) ? String(mt.purl) : "", an: u ? (u.name + " " + (u.surname || "")).trim() : "" };
       if (x) Object.assign(x, meta); else { x = meta; medMeta.push(x); while (medMeta.length > 200) medDrop(medMeta.shift()); } x.bytes = 0;
     }
@@ -221,9 +221,10 @@ async function handle(conn, d) {
     KV.set("medmeta", medMeta); return;
   }
   if (d.t === "mdel") { const i = medMeta.findIndex((x) => x.uid === m.id && x.id === d.id); if (i >= 0) { medDrop(medMeta[i]); medMeta.splice(i, 1); KV.set("medmeta", medMeta); } return; }
-  if (d.t === "mfeed") { const k = d.kind === "clip" ? "clip" : d.kind === "video" ? "video" : "song"; send(conn, { t: "mfeed", rid: d.rid, list: medMeta.filter((x) => x.kind === k && (k === "clip" || (x.pub && x.done))).slice(-60).reverse().map((x) => { const r = Object.assign({}, x, { lk: Object.keys(x.likes || {}).length }); delete r.likes; return r; }) }); return; }
+  if (d.t === "mfeed") { const k = d.kind === "clip" ? "clip" : d.kind === "video" ? "video" : "song"; send(conn, { t: "mfeed", rid: d.rid, list: medMeta.filter((x) => x.kind === k && (k === "clip" || (x.pub && x.done))).slice(-60).reverse().map((x) => { const r = Object.assign({}, x, { lk: Object.keys(x.likes || {}).length, vw: Object.keys(x.vw || {}).length }); delete r.likes; delete r.vw_; return r; }) }); return; }
   if (d.t === "mlike") { const x = medMeta.find((y) => y.uid === d.uid && y.id === d.id && (y.kind === "song" || y.kind === "video") && y.done); if (x) { x.likes = x.likes || {}; if (d.on) x.likes[m.id] = 1; else delete x.likes[m.id]; KV.set("medmeta", medMeta); } return; }
-  if (d.t === "mstat") { const l = (Array.isArray(d.items) ? d.items : []).slice(0, 80).map((p) => { const x = medMeta.find((y) => y.uid === p[0] && y.id === p[1] && (y.kind === "song" || y.kind === "video")); return x ? { uid: x.uid, id: x.id, lk: Object.keys(x.likes || {}).length, me: !!(x.likes && x.likes[m.id]) } : null; }).filter(Boolean); send(conn, { t: "mstat", rid: d.rid, list: l }); return; }
+  if (d.t === "mview") { const x = medMeta.find((y) => y.uid === d.uid && y.id === d.id && (y.kind === "song" || y.kind === "video") && y.done); if (x) { x.vw = x.vw || {}; if (!x.vw[m.id] && Object.keys(x.vw).length < 20000) { x.vw[m.id] = 1; clearTimeout(medVwT); medVwT = setTimeout(() => KV.set("medmeta", medMeta), 5000); } } return; }
+  if (d.t === "mstat") { const l = (Array.isArray(d.items) ? d.items : []).slice(0, 80).map((p) => { const x = medMeta.find((y) => y.uid === p[0] && y.id === p[1] && (y.kind === "song" || y.kind === "video")); return x ? { uid: x.uid, id: x.id, lk: Object.keys(x.likes || {}).length, vw: Object.keys(x.vw || {}).length, me: !!(x.likes && x.likes[m.id]) } : null; }).filter(Boolean); send(conn, { t: "mstat", rid: d.rid, list: l }); return; }
   if (d.t === "clist" || d.t === "cput" || d.t === "cdel") {
     const iu = String(d.uid || "").slice(0, 40), ii = String(d.id || "").slice(0, 40), it = d.w ? (users[iu] ? { uid: iu, id: ii } : null) : medMeta.find((y) => y.uid === iu && y.id === ii && (y.kind === "song" || y.kind === "video") && y.done);
     if (!it) { send(conn, { t: "clist", rid: d.rid, list: [] }); return; }
@@ -383,7 +384,7 @@ function pushWhy(st, j) {
   if (st === 413 || st === 429) return "Demasiados avisos seguidos (" + st + "). Se reintenta solo.";
   return "Respuesta " + st + " del servicio de avisos." + d;
 }
-const pubs = {}; let medMeta = [];
+const pubs = {}; let medMeta = [], medVwT = 0;
 function medDrop(o) { if (o.kind === "song" || o.kind === "story" || o.kind === "video" || o.kind === "wall") for (let i = 0; i < (o.n || 0); i++) KV.set("blob:" + o.uid + ":" + o.id + ":" + i, null); else KV.set("med:" + o.uid + ":" + o.id, null); }
 /* tope total de musica y videos: al pasarse se borra lo mas antiguo hasta dejar un 10 % libre */
 const medUse = () => medMeta.reduce((t, x) => t + (x.mime === "link" ? 0 : x.bytes || (x.n || 0) * 450000), 0);
@@ -437,7 +438,9 @@ $("pk-save").onclick = async () => {
 };
 
 /* ---------- panel ---------- */
-function render() {
+let renderT = 0;
+function render() { if (renderT) return; renderT = setTimeout(() => { renderT = 0; renderNow(); }, 500); }
+function renderNow() {
   paintRack(); paintPush();
   const us = Object.values(users);
   $("st-users").textContent = us.length; $("st-online").textContent = Object.keys(online).length;

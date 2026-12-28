@@ -233,7 +233,7 @@ async function hubData(c, d) {
     case "results": case "users": case "presence": case "pubget": case "mlist": case "mfeed": case "mget": case "seen": case "blist": case "bput": case "bget": case "mstat": case "clist": case "pstat": case "rstat": case "rvstat": case "accdel": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
     case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
     case "pong": S.lastPong = Date.now(); break;
-    case "err": if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;
+    case "err": if (d.id && (d.code === "bad" || d.code === "rate")) { const it = S.outbox.find((x) => x.env && x.env.id === d.id); if (it) { if (d.code === "bad") { if (it.isMsg) failOut(it); S.outbox = S.outbox.filter((x) => x !== it); persist.outbox(); refreshUI(); } else it.sentAt = Date.now() + 20000; } } else if (d.code === "rate") { S.outbox.forEach((it) => { it.sentAt = Math.max(it.sentAt || 0, Date.now() + 8000); }); } if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;
   }
 }
 setInterval(() => {

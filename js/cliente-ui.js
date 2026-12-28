@@ -103,18 +103,15 @@ function renderAuth() {
       err.textContent = "No se pudo crear la cuenta. Revisa que el servidor esté abierto con ese código."; err.hidden = false; btn.textContent = "Crear cuenta"; upd(); check();
     }
   };
-  const mig = () => migrateButton("Traer mi cuenta de la dirección anterior", "cliente", () => location.replace(location.pathname), location.hash === "#migrar");
   v.append(h("div", { class: "scroll" },
     h("div", { class: "form" },
             h("div", { style: "display:flex;justify-content:space-between;align-items:center" }, h("h1", { style: "margin:8px 0 4px;font-size:1.8rem" }, "Zeply"), sala),
-      ZP_OLD || location.hash !== "#migrar" ? null : h("div", { style: "margin:6px 0 10px;display:grid;gap:6px" }, mig(), h("p", { class: "hint" }, "O crea una cuenta nueva:")),
       h("p", { class: "hint" }, "Crea tu cuenta. Tus datos y tus claves se quedan en este teléfono."),
       headerCard(D, true, (k, val) => (D[k] = val)),
       inp("a-name", "Nombre", "name", { autocomplete: "given-name", maxlength: 30 }), inp("a-surname", "Apellido", "surname", { autocomplete: "family-name", maxlength: 30 }),
       h("details", null, h("summary", { class: "hint", style: "cursor:pointer;padding:6px 0" }, "Más datos (opcional)"),
         h("div", { style: "display:grid;gap:12px;margin-top:10px" }, inp("a-birth", "Fecha de nacimiento", "birth", { type: "date", maxlength: 12 }), inp("a-city", "Ciudad", "city"), inp("a-bio", "Sobre mí", "bio", { tag: "textarea", maxlength: 300, rows: 3 }))),
-      err, agree, btn, h("p", { class: "hint" }, "Se te asignará un número de teléfono falso para que te encuentren, además de tu nombre."),
-      ZP_OLD || location.hash === "#migrar" ? null : h("div", { style: "margin-top:6px" }, mig()))));
+      err, agree, btn, h("p", { class: "hint" }, "Se te asignará un número de teléfono falso para que te encuentren, además de tu nombre."))));
   upd(); check();
   if (!ZP_OLD && !S.welcomed) { S.welcomed = true; welcomeBack(); }
   if (!ZP_OLD && S.me && !legalOk()) setTimeout(() => { if (!legalOk()) legalGate(); }, 600);
