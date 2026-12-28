@@ -1,4 +1,5 @@
 /* ===== servidor: relevo + buzón temporal + directorio. Solo ve datos cifrados. ===== */
+const BUILD = "28dic-c"; /* version del servidor: aparece en el titulo */
 const ROLE = window.ZP_ROLE === "files" ? "files" : "hub"; /* "files": servidor de archivos (musica, videos, Muro, estados) */
 let cfg = { fs: { on: false, code: "" }, mhk: "", code: "cuchicheo", ttlH: 48, maxMsgs: 300, maxBytes: 25000000, maxMediaMB: 1500, push: { url: "", token: "", key: "" } };
 const lastPing = {};
@@ -579,6 +580,7 @@ setInterval(render, 5000);
   setInterval(() => { const lim = Date.now() - 26 * 3600e3; let ch = false; for (let i = medMeta.length - 1; i >= 0; i--) if (medMeta[i].kind === "story" && medMeta[i].ts < lim) { medDrop(medMeta[i]); medMeta.splice(i, 1); ch = true; } if (ch) KV.set("medmeta", medMeta); }, 600000);
   for (const id of Object.keys(users)) mail[id] = (await KV.get("mail:" + id)) || [];
   cfg.code = slug(CONFIG.SALA); if (window.idPanel) idPanel(); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs); $("maxmedia").value = String(cfg.maxMediaMB || 1500); setInterval(medCap, 3600e3); setTimeout(() => { medCap(); hubKey().then(async (k) => { const e = $("hk"); if (e) e.textContent = "Huella del servidor: " + hex(await crypto.subtle.digest("SHA-256", fromB64(k.pub))).slice(0, 16); }); }, 4000);
+  { const t = document.querySelector("h1"); if (t) t.title = "versión " + BUILD; const v = document.createElement("small"); v.textContent = " v" + BUILD; v.style.cssText = "font-size:.6em;opacity:.6;font-weight:400"; if (t) t.append(v); }
   if (ROLE === "files") {
     $("fk-key").value = cfg.mhk || ""; $("fk-st").textContent = cfg.mhk ? "Clave guardada." : "Falta la clave: sin ella nadie puede conectarse.";
     $("fk-save").onclick = () => { const v = $("fk-key").value.trim(); if (v.length < 80 || v.length > 120) { $("fk-st").textContent = "Esa clave no parece válida."; return; } cfg.mhk = v; saveCfg(); $("fk-st").textContent = "Clave guardada."; };
