@@ -199,7 +199,7 @@ async function handle(conn, d) {
   const m = conn._m, now = Date.now();
   if (now - m.win > 10000) { m.win = now; m.n = 0; }
   if (ROLE === "files" && !(await fsGate(conn, d, m))) return;
-  if (d.t !== "ack" && ++m.n > 600) { send(conn, { t: "err", code: "rate", id: d.t === "send" && d.env ? d.env.id : undefined }); return; }
+  if (d.t !== "ack" && d.t !== "send" && d.t !== "ping" && ++m.n > 600) { send(conn, { t: "err", code: "rate", id: d.t === "send" && d.env ? d.env.id : undefined }); return; }
   if (d.t === "ping") { send(conn, { t: "pong" }); return; }
   if (d.t === "send" && m.authed) { if (now - (m.sw || 0) > 60000) { m.sw = now; m.sn = 0; } if (++m.sn > 600) { send(conn, { t: "err", code: "rate", id: d.env && d.env.id }); return; } }
   if (d.t === "register") {
