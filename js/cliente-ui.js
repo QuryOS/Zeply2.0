@@ -186,7 +186,8 @@ function bubble(m, cid) {
   if (m.tmp) return tmpBubble(m, cid);
   const b = h("div", { class: "b " + (m.mine ? "me" : "them") });
   if (!m.mine && cid[0] === "g") b.append(h("div", { class: "who", style: "color:" + colorOf(m.from) }, fullName(S.contacts[m.from])));
-  if (m.k === "img") {
+  if (m.ref && !m.data && CM_KINDS.includes(m.k)) { cmCard(m, cid, b); }
+  else if (m.k === "img") {
     const src = "data:" + (m.mime || "image/jpeg") + ";base64," + m.data;
     { const im = h("img", { class: "pic", src, alt: "Foto", draggable: false }); let dn = 0, sx = 0, sy = 0, opened = 0; const go = () => { if (Date.now() - opened < 600) return; opened = Date.now(); lightbox(src); };
       im.addEventListener("pointerdown", (e) => { dn = Date.now(); sx = e.clientX; sy = e.clientY; });

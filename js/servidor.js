@@ -141,7 +141,7 @@ function resendSweep() {
 setInterval(resendSweep, RS.tick);
 function authed(conn, u) { conn._m.id = u.id; conn._m.authed = true; const old = online[u.id]; if (old && old !== conn) { try { old.close(); } catch (e) {} } online[u.id] = conn; pulse(); send(conn, { t: "authok", number: u.number, ttlH: cfg.ttlH, vapid: pushKey(), fs: cfg.fs && cfg.fs.on ? cfg.fs.code : "" }); flushMail(u.id, conn); render(); }
 /* ---------- servidor de archivos ---------- */
-const FS_OPS = ["mclips", "mlist", "blist", "bput", "bpub", "bget", "mput", "mdel", "mfeed", "mlike", "mview", "mstat", "clist", "cput", "cdel", "mget", "accdel", "ping"];
+const FS_OPS = ["fput", "fget", "fdel", "mclips", "mlist", "blist", "bput", "bpub", "bget", "mput", "mdel", "mfeed", "mlike", "mview", "mstat", "clist", "cput", "cdel", "mget", "accdel", "ping"];
 async function fsGate(conn, d, m) {
   if (!d || typeof d.t !== "string") return false;
   if (d.t === "ping") { send(conn, { t: "pong" }); return false; }
@@ -285,6 +285,21 @@ async function handle(conn, d) {
     send(conn, { t: "bput", rid: d.rid, list: [1] }); return;
   }
   if (d.t === "bpub") { const x = medMeta.find((y) => y.uid === m.id && y.id === d.id && (y.kind === "song" || y.kind === "video")); if (x) { x.pub = !!d.pub; x.mk = x.pub && typeof d.mk === "string" && d.mk.length < 60 ? d.mk : ""; if (!x.pub) delete x.mk; KV.set("medmeta", medMeta); } return; }
+  if (d.t === "fput") {
+    const id = String(d.id || ""), i = d.i | 0, n = d.n | 0;
+    if (!id || id.length > 40 || n < 1 || n > 16 || i < 0 || i >= n || typeof d.d !== "string" || d.d.length > 700000) { send(conn, { t: "fput", rid: d.rid, list: [0] }); return; }
+    let x = chatMeta.find((y) => y.uid === m.id && y.id === id);
+    if (i === 0) {
+      if (!x) { x = { uid: m.id, id, n, done: false, ts: Date.now(), bytes: 0 }; chatMeta.push(x); const mine = chatMeta.filter((y) => y.uid === m.id).sort((a, b) => a.ts - b.ts); let tot = mine.reduce((t, y) => t + (y.bytes || 0), 0); while (tot > CHAT_USER_CAP && mine.length > 1) { const o = mine.shift(); tot -= o.bytes || 0; chatDrop(o); chatMeta.splice(chatMeta.indexOf(o), 1); } }
+      else { x.n = n; x.done = false; x.bytes = 0; }
+    }
+    if (!x || x.done || x.n !== n) { send(conn, { t: "fput", rid: d.rid, list: [x && x.done ? 1 : 0] }); return; }
+    KV.set("cb:" + m.id + ":" + id + ":" + i, d.d); x.bytes = (x.bytes || 0) + d.d.length;
+    if (i === n - 1) { x.done = true; KV.set("chatmeta", chatMeta); medCap(); }
+    send(conn, { t: "fput", rid: d.rid, list: [1] }); return;
+  }
+  if (d.t === "fget") { (async () => { const uid = String(d.uid || "").slice(0, 40), id = String(d.id || "").slice(0, 40), x = chatMeta.find((y) => y.uid === uid && y.id === id && y.done); const c = x ? await KV.get("cb:" + uid + ":" + id + ":" + (d.i | 0)) : null; send(conn, { t: "fget", rid: d.rid, list: c ? [{ d: c, n: x.n }] : [] }); })(); return; }
+  if (d.t === "fdel") { const x = chatMeta.find((y) => y.uid === m.id && y.id === String(d.id || "")); if (x) { chatDrop(x); chatMeta.splice(chatMeta.indexOf(x), 1); KV.set("chatmeta", chatMeta); paintMed(); } return; }
   if (d.t === "bget") { (async () => { const uid = String(d.uid || "").slice(0, 40), id = String(d.id || "").slice(0, 40), x = medMeta.find((y) => y.uid === uid && y.id === id && (y.kind === "song" || y.kind === "story" || y.kind === "video" || y.kind === "wall") && y.done); const c = x ? await KV.get("blob:" + uid + ":" + id + ":" + (d.i | 0)) : null; send(conn, { t: "bget", rid: d.rid, list: c ? [{ d: c, n: x.n }] : [] }); })(); return; }
   if (d.t === "mput") {
     const it = d.it || {}, song = it.kind === "song", clip = it.kind === "clip";
@@ -338,7 +353,7 @@ async function handle(conn, d) {
   }
   if (d.t === "accdel") {
     const id = m.id; if (!id || !users[id]) return;
-    medMeta.filter((y) => y.uid === id).forEach(medDrop); medMeta = medMeta.filter((y) => y.uid !== id); KV.set("medmeta", medMeta);
+    medMeta.filter((y) => y.uid === id).forEach(medDrop); medMeta = medMeta.filter((y) => y.uid !== id); KV.set("medmeta", medMeta); chatMeta.filter((y) => y.uid === id).forEach(chatDrop); chatMeta = chatMeta.filter((y) => y.uid !== id); KV.set("chatmeta", chatMeta);
     pubs[id] = null; KV.set("pub:" + id, null); delete mail[id]; KV.set("mail:" + id, null); KV.set("plk:" + id, null); KV.set("wr:" + id, null);
     delete users[id]; saveUsers(); send(conn, { t: "accdel", rid: d.rid, list: [1] }); delete online[id]; setTimeout(() => { try { conn.close(); } catch (e) {} }, 400); try { render(); } catch (e) {} return;
   }
@@ -460,12 +475,15 @@ function pushWhy(st, j) {
   if (st === 413 || st === 429) return "Demasiados avisos seguidos (" + st + "). Se reintenta solo.";
   return "Respuesta " + st + " del servicio de avisos." + d;
 }
-const pubs = {}; let medMeta = [], medVwT = 0;
+const pubs = {}; let medMeta = [], medVwT = 0, chatMeta = []; /* chatMeta: fotos, videos y archivos de los chats (cifrados, se borran a los 30 dias) */
+const CHAT_USER_CAP = 250e6, CHAT_TTL = 30 * 864e5;
+const chatDrop = (o) => { for (let i = 0; i < (o.n || 0); i++) KV.set("cb:" + o.uid + ":" + o.id + ":" + i, null); };
 function medDrop(o) { if (o.kind === "song" || o.kind === "story" || o.kind === "video" || o.kind === "wall") for (let i = 0; i < (o.n || 0); i++) KV.set("blob:" + o.uid + ":" + o.id + ":" + i, null); else KV.set("med:" + o.uid + ":" + o.id, null); }
 /* tope total de musica y videos: al pasarse se borra lo mas antiguo hasta dejar un 10 % libre */
-const medUse = () => medMeta.reduce((t, x) => t + (x.mime === "link" ? 0 : x.bytes || (x.n || 0) * 450000), 0);
+const medUse = () => medMeta.reduce((t, x) => t + (x.mime === "link" ? 0 : x.bytes || (x.n || 0) * 450000), 0) + chatMeta.reduce((t, x) => t + (x.bytes || 0), 0);
 function medCap() {
   const lim = (cfg.maxMediaMB || 1500) * 1e6; let tot = medUse(); if (tot <= lim) { paintMed(); return; }
+  for (const x of chatMeta.slice().sort((a, b) => a.ts - b.ts)) { if (tot <= lim * 0.9) break; tot -= x.bytes || 0; chatDrop(x); chatMeta.splice(chatMeta.indexOf(x), 1); } KV.set("chatmeta", chatMeta);
   for (const x of medMeta.filter((y) => y.done && y.mime !== "link").sort((a, b) => a.ts - b.ts)) { if (tot <= lim * 0.9) break; tot -= x.bytes || (x.n || 0) * 450000; medDrop(x); medMeta.splice(medMeta.indexOf(x), 1); }
   KV.set("medmeta", medMeta); paintMed();
 }
@@ -557,6 +575,7 @@ setInterval(render, 5000);
   if (ZP_OLD && (await KV.get("migrated"))) { movedHub(); return; }
   users = (await KV.get("users")) || {};
   medMeta = (await KV.get("medmeta")) || [];
+  chatMeta = (await KV.get("chatmeta")) || []; setInterval(() => { const l2 = Date.now() - CHAT_TTL; let c2 = false; for (let i = chatMeta.length - 1; i >= 0; i--) if (chatMeta[i].ts < l2) { chatDrop(chatMeta[i]); chatMeta.splice(i, 1); c2 = true; } if (c2) { KV.set("chatmeta", chatMeta); paintMed(); } }, 3600e3);
   setInterval(() => { const lim = Date.now() - 26 * 3600e3; let ch = false; for (let i = medMeta.length - 1; i >= 0; i--) if (medMeta[i].kind === "story" && medMeta[i].ts < lim) { medDrop(medMeta[i]); medMeta.splice(i, 1); ch = true; } if (ch) KV.set("medmeta", medMeta); }, 600000);
   for (const id of Object.keys(users)) mail[id] = (await KV.get("mail:" + id)) || [];
   cfg.code = slug(CONFIG.SALA); if (window.idPanel) idPanel(); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs); $("maxmedia").value = String(cfg.maxMediaMB || 1500); setInterval(medCap, 3600e3); setTimeout(() => { medCap(); hubKey().then(async (k) => { const e = $("hk"); if (e) e.textContent = "Huella del servidor: " + hex(await crypto.subtle.digest("SHA-256", fromB64(k.pub))).slice(0, 16); }); }, 4000);
@@ -598,7 +617,7 @@ function movedHub() {
 async function backupExport(withMedia) {
   const st = $("bk-st"); st.textContent = "Preparando el respaldo…"; const keys = await KV.keys(), parts = ['{"v":1,"at":' + Date.now() + ',"media":' + !!withMedia + ',"kv":{']; let first = true, n = 0;
   for (const k of keys) {
-    if (typeof k !== "string") continue; if (!withMedia && (k.startsWith("blob:") || k.startsWith("med:"))) continue;
+    if (typeof k !== "string") continue; if (!withMedia && (k.startsWith("blob:") || k.startsWith("med:") || k.startsWith("cb:"))) continue;
     const v = await KV.get(k); if (v == null) continue; parts.push((first ? "" : ",") + JSON.stringify(k) + ":" + JSON.stringify(v)); first = false; n++;
   }
   parts.push("}}"); const blob = new Blob(parts, { type: "application/json" }), a = document.createElement("a");

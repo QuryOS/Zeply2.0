@@ -52,6 +52,7 @@ const HOWTO = [
   ["Chats", "Mantén presionado un chat de la lista para ver sus últimos mensajes sin marcarlos como leídos. Toca esa ventana para abrir el chat."],
   ["Mensajes", "Mantén presionado un mensaje para copiarlo o borrarlo. Si lo borras para todos desaparece en ambos teléfonos, sin dejar ningún aviso."],
   ["Mensajes temporales", "Toca el reloj junto al clip y lo que envíes (texto, foto, audio o video) se verá una sola vez. Al salir se desintegra."],
+  ["Fotos, videos y archivos", "Cuando alguien te manda una foto, un video o un archivo, ves una vista previa y lo descargas tocándolo. En Ajustes, Descargas y almacenamiento, eliges qué se descarga solo (siempre, solo con Wi-Fi o nunca) y puedes borrar lo descargado de cada chat para liberar espacio."],
   ["En línea", "Debajo del nombre aparece en línea cuando la otra persona tiene la app abierta. Puedes ocultar tu estado en Actividad."],
   ["Tienda", "En tu perfil, el botón de la tienda te deja vender: pones nombre, y agregas productos con foto, nombre, precio y descripción. Quien entra a tu perfil ve el botón de tienda y puede preguntarte por un producto. En Privacidad eliges quién ve tu tienda."],
   ["Música y videos", "En el botón + abres Música o Videos. Ahí ves lo que comparten tus contactos y lo público, y en Mis canciones o Mis videos subes lo tuyo (canciones completas de hasta unos 7 MB; videos de hasta 12 segundos). En Privacidad eliges quién lo ve."],
@@ -84,6 +85,7 @@ function renderSettings() {
   const how = HOWTO.map(([t, d]) => h("details", { class: "howto" }, h("summary", null, t), h("p", null, d)));
   v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, "Ajustes")),
     h("div", { class: "scroll set" }, h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Privacidad")), h("div", { class: "set-list" }, priv)),
+      h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Descargas y almacenamiento")), h("div", { class: "set-list" }, cmSettingsRows(row, renderSettings))),
       h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Efectos y música")), h("div", { class: "set-list" }, fx)),
       h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Actividad")), h("div", { class: "set-list" }, row("Avisos", pushState(), () => { if (typeof Notification !== "undefined" && Notification.permission === "default" && S.vapid) syncPush(true).then(() => renderSettings()); else toast(pushState() === "Activados" ? "Los avisos ya están activados." : pushState() === "Instala la app" ? "Instala Zeply con Compartir y Agregar a inicio." : "Actívalos desde los permisos del navegador."); }), tog("Mostrar cuando estoy en línea", "showOnline", true, () => hubSend({ t: "vis", hide: S.me.showOnline === false })), row("Mensajes que no pude abrir", (S.drops || []).length ? String((S.drops || []).length) : "Ninguno", dropsView))),
       h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Cómo usar la aplicación")), how),

@@ -87,7 +87,7 @@ function msgMenu(m, cid, bb) {
     m.k === "sticker" && !m.tmp ? act("sticker", "Guardar sticker", () => stkSaveFrom(m)) : null,
     m.tmp ? null : act("pin", pinned ? "Quitar fijado" : "Fijar", () => pinMsg(cid, m)));
   const stuck = m.mine && !m.tmp && (m.st === "fail" || (m.st === "wait" && Date.now() - m.ts > 120000 && !S.outbox.some((x) => x.mid === m.id)));
-  const bottom = h("div", { class: "mbot" }, stuck ? act("redo", "Enviar de nuevo", () => resendFailed(cid, m)) : null, act("reply", "Responder", () => setReply(m, cid)), canFwd ? act("fwd", "Reenviar", () => fwdPick(m)) : null);
+  const bottom = h("div", { class: "mbot" }, stuck ? act("redo", "Enviar de nuevo", () => resendFailed(cid, m)) : null, act("reply", "Responder", () => setReply(m, cid)), canFwd ? act("fwd", "Reenviar", async () => { if (m.ref && !m.data && !(await cmFetch(m, cid))) return toast("Primero descarga el archivo."); fwdPick(m); }) : null);
   const mine = (m.re || {})[S.me.id];
   const bar = h("div", { class: "rxbar" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (mine === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.05 + i * 0.045) + "s", onclick: () => { close(); rxSet(cid, m, k); } }, rxIcon(k, true))));
   const ghost = bb ? bb.cloneNode(true) : h("div");
