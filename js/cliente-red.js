@@ -343,7 +343,7 @@ async function applyPayload(env, c, p) {
   if (p.k === "typing") { S.typing[cid] = { who: env.from, until: Date.now() + 5000 }; refreshHeader(); setTimeout(refreshHeader, 5200); return; }
   if (p.k === "prof") { applyProf(env.from, p); return; }
   if (p.k === "ginv") {
-    const g = p.g; if (!g || typeof g.id !== "string" || !g.key || !Array.isArray(g.members) || g.members.length > 100) return;
+    const g = p.g; if (!g || typeof g.id !== "string" || !g.key || !Array.isArray(g.members) || g.members.length > 300) return;
     if (!g.members.some((m) => m.id === S.me.id)) return;
     const members = [];
     for (const mc of g.members) { const cc = mc.id === S.me.id ? { id: S.me.id } : await ensureContact(mc, { stranger: true }); if (cc) members.push(cardOf(mc.id === S.me.id ? S.me : cc)); }

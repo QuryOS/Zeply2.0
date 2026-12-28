@@ -361,7 +361,7 @@ async function handle(conn, d) {
   if (d.t === "send") {
     pulse();
     const e = d.env;
-    if (!e || typeof e.id !== "string" || e.id.length > 40 || e.from !== me.id || !Array.isArray(e.to) || e.to.length > 100 || typeof e.ct !== "string" || e.ct.length > 2300000 || typeof e.iv !== "string" || typeof e.sig !== "string") { send(conn, { t: "err", code: "bad", id: e && e.id }); return; }
+    if (!e || typeof e.id !== "string" || e.id.length > 40 || e.from !== me.id || !Array.isArray(e.to) || e.to.length > 300 || typeof e.ct !== "string" || e.ct.length > 2300000 || typeof e.iv !== "string" || typeof e.sig !== "string") { send(conn, { t: "err", code: "bad", id: e && e.id }); return; }
     if (e.pv && !(e.pv.iv && e.pv.ct && String(e.pv.iv).length < 40 && String(e.pv.ct).length < 700)) delete e.pv;
     const size = e.ct.length + 300, miss = [];
     for (const uid of e.to) {

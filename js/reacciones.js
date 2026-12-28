@@ -26,6 +26,7 @@ const rxIcon = (k, anim) => {
   return sp;
 };
 Object.assign(ICON, {
+  redo: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   reply: '<svg viewBox="0 0 24 24"><path d="M10 6L4 12l6 6M4 12h10a6 6 0 0 1 6 6v1"/></svg>',
   fwd: '<svg viewBox="0 0 24 24"><path d="M14 6l6 6-6 6M20 12H10a6 6 0 0 0-6 6v1"/></svg>',
@@ -85,7 +86,8 @@ function msgMenu(m, cid, bb) {
     canCopy ? act("copy", "Copiar", () => copyText(m.k === "loc" ? m.lat + ", " + m.lon : m.text)) : null,
     m.k === "sticker" && !m.tmp ? act("sticker", "Guardar sticker", () => stkSaveFrom(m)) : null,
     m.tmp ? null : act("pin", pinned ? "Quitar fijado" : "Fijar", () => pinMsg(cid, m)));
-  const bottom = h("div", { class: "mbot" }, act("reply", "Responder", () => setReply(m, cid)), canFwd ? act("fwd", "Reenviar", () => fwdPick(m)) : null);
+  const stuck = m.mine && !m.tmp && (m.st === "fail" || (m.st === "wait" && Date.now() - m.ts > 120000 && !S.outbox.some((x) => x.mid === m.id)));
+  const bottom = h("div", { class: "mbot" }, stuck ? act("redo", "Enviar de nuevo", () => resendFailed(cid, m)) : null, act("reply", "Responder", () => setReply(m, cid)), canFwd ? act("fwd", "Reenviar", () => fwdPick(m)) : null);
   const mine = (m.re || {})[S.me.id];
   const bar = h("div", { class: "rxbar" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (mine === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.05 + i * 0.045) + "s", onclick: () => { close(); rxSet(cid, m, k); } }, rxIcon(k, true))));
   const ghost = bb ? bb.cloneNode(true) : h("div");
@@ -97,4 +99,11 @@ function msgMenu(m, cid, bb) {
     bar.style.top = y - bh - 8 + "px"; bar.style.left = Math.max(10, Math.min(innerWidth - bar.offsetWidth - 10, m.mine ? r.left + r.width - bar.offsetWidth : r.left)) + "px";
   };
   openOverlay(ov); place();
+}
+
+/* mensaje que se quedo en el reloj o fallo: se vuelve a mandar como nuevo y se quita el viejo */
+async function resendFailed(cid, m) {
+  const p = Object.assign({}, m); ["id", "mine", "from", "ts", "to", "rc", "st", "rp", "re"].forEach((k) => delete p[k]);
+  msgsCache[cid] = getMsgs(cid).filter((x) => x.id !== m.id); persist.msgs(cid); S.outbox = S.outbox.filter((x) => x.mid !== m.id); persist.outbox();
+  await sendMessage(cid, p); toast("Enviando de nuevo.");
 }

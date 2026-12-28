@@ -170,7 +170,7 @@ setInterval(() => { if (S.view === "list") refreshList(); }, 30000);
 
 /* ---------- chat ---------- */
 function tickOf(m) {
-  if (m.st === "fail") return ["alert", "fail"];
+  if (m.st === "fail" || (m.st === "wait" && m.mine && Date.now() - m.ts > 120000 && !S.outbox.some((x) => x.mid === m.id))) return ["alert", "fail"];
   const lv = Object.values(m.rc || {}), need = (m.to || []).length;
   const min = need && lv.length >= need ? Math.min(...lv.map((x) => (x === "r" ? 2 : 1))) : 0;
   if (min === 2) return ["check2", "read"]; if (min === 1) return ["check2", ""];
@@ -352,9 +352,13 @@ function renderGroup(p) {
   const upd = () => { btn.classList.toggle("dim", !sel.size || (!adding && !clean(name.value))); btn.textContent = (adding ? "Añadir" : "Crear grupo") + (sel.size ? " (" + sel.size + ")" : ""); };
   name.oninput = upd;
   if (!cands.length) list.append(h("div", { class: "empty" }, "Primero busca y habla con alguien para tenerlo como contacto."));
-  cands.forEach((c) => { const chk = h("span", { class: "chk" }, ico("check")); list.append(h("button", { class: "row", onclick: () => { if (sel.has(c.id)) sel.delete(c.id); else sel.add(c.id); chk.classList.toggle("on", sel.has(c.id)); upd(); } }, avatarEl(c, "av"), h("div", { class: "mid" }, h("div", { class: "t" }, fullName(c)), h("div", { class: "s" }, c.number || "")), chk)); });
+  const find = h("input", { type: "text", id: "g-find", placeholder: "Buscar", "aria-label": "Buscar", class: "g-name", style: "margin:0 16px 8px;width:calc(100% - 32px)" });
+  const rows = []; let built = 0;
+  find.oninput = () => { const q = norm(find.value); rows.forEach((r) => { r.el.hidden = !!q && !r.k.includes(q); }); };
+  const build = () => { const end = Math.min(cands.length, built + 25); for (; built < end; built++) { const c = cands[built]; const chk = h("span", { class: "chk" + (sel.has(c.id) ? " on" : "") }, ico("check")); const el = h("button", { class: "row", onclick: () => { if (sel.has(c.id)) sel.delete(c.id); else sel.add(c.id); chk.classList.toggle("on", sel.has(c.id)); upd(); } }, avatarEl(c, "av"), h("div", { class: "mid" }, h("div", { class: "t" }, fullName(c)), h("div", { class: "s" }, c.number || "")), chk); rows.push({ el, k: norm(fullName(c) + " " + (c.number || "")) }); list.append(el); } if (built < cands.length) setTimeout(build, 40); else find.oninput(); };
+  build();
   btn.onclick = async () => { if (!adding && !clean(name.value)) { toast("Ponle un nombre al grupo."); name.focus(); return; } if (!sel.size) { toast("Elige al menos una persona."); return; } btn.disabled = true; if (adding) { await addMembers(p.add, [...sel]); history.back(); } else { const gid = await createGroup(clean(name.value, 40), [...sel]); history.replaceState({ v: "chat", p: "g:" + gid }, ""); render("chat", "g:" + gid); } };
-  v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, adding ? "Añadir miembros" : "Nuevo grupo")), adding ? null : h("div", { class: "g-namebox" }, name), list, btn);
+  v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, adding ? "Añadir miembros" : "Nuevo grupo")), adding ? null : h("div", { class: "g-namebox" }, name), cands.length > 12 ? find : null, list, btn);
   if (!adding) name.focus();
 }
 async function createGroup(name, ids) {
@@ -363,7 +367,8 @@ async function createGroup(name, ids) {
   ensureChat("g:" + gid); sysMsg("g:" + gid, "Creaste el grupo “" + name + "”"); persist.groups();
   inviteAll(gid, ids); return gid;
 }
-const groupPayload = (g) => ({ k: "ginv", g: { id: g.id, name: g.name, creator: g.creator, key: g.key, members: g.members, avatar: g.avatar || "", admins: g.admins || [], addBy: g.addBy || "all" } });
+const lightCard = (c) => ({ id: c.id, name: c.name, surname: c.surname, number: c.number || "", pubEnc: c.pubEnc, pubSig: c.pubSig });
+const groupPayload = (g) => ({ k: "ginv", g: { id: g.id, name: g.name, creator: g.creator, key: g.key, members: g.members.map(lightCard), avatar: g.avatar || "", admins: g.admins || [], addBy: g.addBy || "all" } });
 const validGAv = (s) => typeof s === "string" && s.length < 24000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(s);
 /* el creador cambia nombre o foto y todos los miembros lo reciben */
 async function groupEdit(gid, ch) {
@@ -382,7 +387,7 @@ function groupRename(g) {
 function groupPhoto(g) {
   pickImage(async (f) => { const d = await cropImage(f, { aspect: 1, out: [320, 320], q: 0.8, max: 60000, round: true, title: "Foto del grupo" }); if (!d) return; const t = await thumbOf(d, 128, 0.7); if (!validGAv(t)) return toast("La foto es muy pesada."); await groupEdit(g.id, { avatar: t }); S.view === "profile" && renderProfile(S.param); });
 }
-async function inviteAll(gid, uids) { const pl = groupPayload(S.groups[gid]); await Promise.all(uids.map((uid) => sendRaw(uid, pl).catch(() => {}))); }
+async function inviteAll(gid, uids) { const pl = groupPayload(S.groups[gid]); for (let i = 0; i < uids.length; i++) { await sendRaw(uids[i], pl).catch(() => {}); if (i % 4 === 3) await new Promise((r) => setTimeout(r, 30)); } }
 async function addMembers(gid, ids) {
   const g = S.groups[gid]; ids.forEach((i) => g.members.push(cardOf(S.contacts[i]))); persist.groups();
   sysMsg("g:" + gid, "Añadiste a " + ids.map((i) => fullName(S.contacts[i])).join(", "));
