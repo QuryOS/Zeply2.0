@@ -108,15 +108,28 @@ async function hubKey() {
 }
 const hubSeal = async (cn, tag) => { const k = await hubKey(); return { hk: k.pub, hs: typeof cn === "string" && cn.length >= 8 && cn.length <= 64 ? await signText(k.priv, "hub|" + cn + "|" + tag) : "" }; };
 const pushKey = () => (cfg.push && cfg.push.url && cfg.push.key) || "";
-const send = (conn, o) => { try { conn.send(o); } catch (e) {} };
+/* envio con cola: los mensajes pesados no se apilan en el canal, asi las confirmaciones y los textos chicos no esperan detras de fotos o reenvios */
+const busyConn = (c) => { try { return ((c.dataChannel && c.dataChannel.bufferedAmount) || 0) > 192000 || (c.bufferSize || 0) > 6; } catch (e) { return false; } };
+function qDrain(conn) {
+  const q = conn._q; if (!q) return; conn._qt = 0;
+  while (q.length && !busyConn(conn)) { const it = q.shift(); try { conn.send(it); } catch (e) {} }
+  if (q.length) conn._qt = setTimeout(() => qDrain(conn), 120);
+}
+const send = (conn, o) => {
+  try {
+    if (o && o.t === "msg" && o.env && o.env.ct && o.env.ct.length > 20000) { const q = (conn._q = conn._q || []); if (!q.some((x) => x.env.id === o.env.id)) q.push(o); if (!conn._qt) qDrain(conn); return; }
+    conn.send(o);
+  } catch (e) {}
+};
+const qLen = (c) => (c._q ? c._q.length : 0);
 /* reentrega: si un paquete se pierde con la conexion abierta, el mensaje sigue en el buzon y se vuelve a enviar solo (hasta que el telefono confirme) */
 let regLog = [];
 const RS = Object.assign({ first: 20000, tick: 10000, max: 6, batch: 25 }, window.__RESEND || {});
-function flushMail(uid, conn) { const t = Date.now(); (mail[uid] || []).forEach((it) => { it.ls = t; it.rn = 0; send(conn, { t: "msg", env: it.env }); }); }
+function flushMail(uid, conn) { const t = Date.now(); (mail[uid] || []).slice().sort((a, b) => a.size - b.size).forEach((it) => { it.ls = t; it.rn = 0; send(conn, { t: "msg", env: it.env }); }); }
 function resendSweep() {
   const t = Date.now();
   for (const uid in online) {
-    const c = online[uid], box = mail[uid]; if (!c || !box || !box.length) continue; let n = 0;
+    const c = online[uid], box = mail[uid]; if (!c || !box || !box.length || qLen(c) > 2 || busyConn(c)) continue; let n = 0;
     for (const it of box) {
       if (n >= RS.batch) break; const k = it.rn || 0; if (k >= RS.max || t - (it.ls || it.at) < RS.first * (k + 1)) continue;
       it.ls = t; it.rn = k + 1; n++; send(c, { t: "msg", env: it.env });

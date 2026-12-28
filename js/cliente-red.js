@@ -117,7 +117,7 @@ async function flushOnce() {
   for (const it of S.outbox.slice()) if (now - it.at > TTL()) { if (it.isMsg) failOut(it); S.outbox = S.outbox.filter((x) => x !== it); }
   if (!S.outbox.length) { persist.outbox(); return; }
   if (S.hubOk) {
-    for (const it of S.outbox) if (!it.sentAt || now - it.sentAt > 12000) { it.sentAt = now; hubSend({ t: "send", env: it.env }); }
+    for (const it of S.outbox) { const big = it.env && it.env.ct && it.env.ct.length > 20000, wait = big ? 60000 : Math.min(60000, 12000 * (1 + (it.tries || 0))); if (!it.sentAt || now - it.sentAt > wait) { it.sentAt = now; it.tries = (it.tries || 0) + 1; hubSend({ t: "send", env: it.env }); } }
     return;
   }
   if (!S.peerOpen) return;
