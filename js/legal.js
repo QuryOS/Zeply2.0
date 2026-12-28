@@ -47,7 +47,7 @@ function legalGate() {
   S.ov.lock = true;
 }
 async function accountDelete() {
-  toast("Borrando…"); try { if (S.hubOk) await hubReq({ t: "accdel" }); } catch (e) {}
+  toast("Borrando…"); try { if (S.fsOk) { try { S.fs.send({ t: "accdel" }); } catch (e) {} } if (S.hubOk) await hubReq({ t: "accdel" }); } catch (e) {}
   resetAll();
 }
 function legalRows(row) { return [row("Términos y condiciones", "", () => legalView("terms")), row("Política de privacidad", "", () => legalView("privacy")), row("Quién hace Zeply", "", () => legalView("about")), h("button", { class: "set-row danger", type: "button", onclick: () => sheet([{ label: "Borrar mi cuenta y mis datos", danger: true, confirm: true, fn: accountDelete }]) }, h("span", null, "Borrar mi cuenta y mis datos"))]; }

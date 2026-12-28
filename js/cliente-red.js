@@ -177,10 +177,27 @@ async function onDirectData(c, d) {
 }
 
 /* ---------- servidor (relevo, buzón y buscador) ---------- */
-function hubSend(o) { try { S.hub && S.hub.open && S.hub.send(o); } catch (e) {} }
-function hubReq(o) {
+/* servidor de archivos: musica, videos, Muro y estados van a otro servidor cuando el principal lo indica */
+const FS_OPS = new Set(["mclips", "mlist", "blist", "bput", "bpub", "bget", "mput", "mdel", "mfeed", "mlike", "mview", "mstat", "clist", "cput", "cdel", "mget"]);
+const toFs = (o) => !!S.fsCode && FS_OPS.has(o.t) && !(o.w && (o.t === "clist" || o.t === "cput" || o.t === "cdel"));
+function hubSend(o) { try { if (toFs(o)) { S.fs && S.fs.open && S.fsOk && S.fs.send(o); return; } S.hub && S.hub.open && S.hub.send(o); } catch (e) {} }
+function fsSet(code) { code = typeof code === "string" ? code : ""; if (code === S.fsCode) return; S.fsCode = code; if (S.fs) { try { S.fs.close(); } catch (e) {} S.fs = null; S.fsOk = false; S.fsBusy = false; } if (code) connectFs(); }
+async function connectFs() {
+  if (!S.fsCode || S.fsOk || S.fsBusy || !S.hubOk || !S.peer || !S.peerOpen) return; S.fsBusy = true;
+  const tk = await hubReq({ t: "mticket" });
+  if (!Array.isArray(tk) || !tk[0]) { S.fsBusy = false; return; }
+  const c = S.fs = S.peer.connect("cuch-f-" + S.fsCode, { reliable: true }), down = () => { if (S.fs !== c) return; clearTimeout(c._t); try { c.close(); } catch (e) {} S.fs = null; S.fsOk = false; S.fsBusy = false; };
+  c._t = setTimeout(() => { if (!S.fsOk) down(); }, 12000);
+  c.on("open", () => c.send({ t: "login", tk: tk[0] }));
+  c.on("data", (d) => { if (!d || S.fs !== c) return; if (d.t === "authok") { clearTimeout(c._t); S.fsOk = true; S.fsBusy = false; refreshUI(); } else if (d.t === "err") down(); else if (d.t !== "pong" && S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } });
+  c.on("close", down); c.on("error", down);
+}
+setInterval(() => { if (S.me && S.fsCode) { if (S.fsOk) { try { S.fs.send({ t: "ping" }); } catch (e) {} } else connectFs(); } }, 5000);
+async function fsWait() { if (S.fsOk) return true; connectFs(); for (let i = 0; i < 30 && !S.fsOk && S.hubOk; i++) await new Promise((r) => setTimeout(r, 200)); return !!S.fsOk; }
+async function hubReq(o) {
+  if (toFs(o) && !S.fsOk && S.hubOk && !(await fsWait())) return null;
   return new Promise((res) => {
-    if (!S.hubOk) { res(null); return; }
+    if (!S.hubOk || (toFs(o) && !S.fsOk)) { res(null); return; }
     const r = rid(), to = o.to || 8000; S.reqs[r] = res; hubSend(Object.assign({ rid: r }, o, { to: undefined }));
     setTimeout(() => { if (S.reqs[r]) { delete S.reqs[r]; res(null); } }, to);
   });
@@ -225,12 +242,14 @@ async function hubData(c, d) {
     case "authok":
       clearTimeout(c._timer); S.hubOk = true; S.hubBusy = false; S.lastPong = Date.now(); if (d.ttlH) S.ttlH = d.ttlH;
       if (d.number && S.me.number !== d.number) { S.me.number = d.number; persist.me(); }
-      if (d.vapid) S.vapid = d.vapid; else S.vapid = "";
+      if (d.vapid) S.vapid = d.vapid; else S.vapid = ""; fsSet(d.fs || "");
       hubSend({ t: "vis", hide: S.me.showOnline === false }); hubSend({ t: "away", v: document.hidden ? 1 : 0 }); pushMutes(); identityRepair().then(() => { presPoll(); pubInit(); });
       syncPush(false); refreshUI(); flush(); break;
     case "msg": { const ok = await enqueueEnv(d.env, "hub"); if (ok) hubSend({ t: "ack", ids: [d.env.id] }); break; }
     case "sent": onSent(d.id); break;
-    case "results": case "users": case "presence": case "pubget": case "mlist": case "mfeed": case "mget": case "seen": case "blist": case "bput": case "bget": case "mstat": case "clist": case "pstat": case "rstat": case "rvstat": case "accdel": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
+    case "fs": fsSet(d.code); break;
+    case "mticket": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
+    case "results": case "users": case "presence": case "pubget": case "mlist": case "mclips": case "mfeed": case "mget": case "seen": case "blist": case "bput": case "bget": case "mstat": case "clist": case "pstat": case "rstat": case "rvstat": case "accdel": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
     case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
     case "pong": S.lastPong = Date.now(); break;
     case "err": if (d.id && (d.code === "bad" || d.code === "rate")) { const it = S.outbox.find((x) => x.env && x.env.id === d.id); if (it) { if (d.code === "bad") { if (it.isMsg) failOut(it); S.outbox = S.outbox.filter((x) => x !== it); persist.outbox(); refreshUI(); } else it.sentAt = Date.now() + 20000; } } else if (d.code === "rate") { S.outbox.forEach((it) => { it.sentAt = Math.max(it.sentAt || 0, Date.now() + 8000); }); } if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;

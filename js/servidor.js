@@ -1,12 +1,13 @@
 /* ===== servidor: relevo + buzón temporal + directorio. Solo ve datos cifrados. ===== */
-let cfg = { code: "cuchicheo", ttlH: 48, maxMsgs: 300, maxBytes: 25000000, maxMediaMB: 1500, push: { url: "", token: "", key: "" } };
+const ROLE = window.ZP_ROLE === "files" ? "files" : "hub"; /* "files": servidor de archivos (musica, videos, Muro, estados) */
+let cfg = { fs: { on: false, code: "" }, mhk: "", code: "cuchicheo", ttlH: 48, maxMsgs: 300, maxBytes: 25000000, maxMediaMB: 1500, push: { url: "", token: "", key: "" } };
 const lastPing = {};
 let users = {};              // id -> { id, name, surname, avatar, number, pubEnc, pubSig, at, banned }
 const mail = {};             // id -> [{ env, at, size }]
 const online = {};           // id -> conexión
 let peer = null, closing = false, retry = 0, wake = null;
-const hubId = () => "cuch-h-" + cfg.code;
-const saveUsers = () => KV.set("users", users);
+const hubId = () => (ROLE === "files" ? "cuch-f-" : "cuch-h-") + cfg.code;
+const saveUsers = () => (ROLE === "files" ? 0 : KV.set("users", users));
 const timers = {};
 function saveMail(id) { clearTimeout(timers[id]); timers[id] = setTimeout(() => KV.set("mail:" + id, mail[id] || []), 700); }
 const saveCfg = () => KV.set("cfg", cfg);
@@ -56,7 +57,7 @@ function openServer() {
 function startPeer() {
   try { peer && peer.destroy(); } catch (e) {}
   peer = new Peer(hubId());
-  peer.on("open", () => { retry = 0; setPill(true, "Abierto"); showShare(); idConnect(); });
+  peer.on("open", () => { retry = 0; setPill(true, "Abierto"); showShare(); if (ROLE !== "files") idConnect(); });
   peer.on("connection", onConn);
   peer.on("disconnected", () => { if (!closing) { setPill(false, "Reconectando…"); $("open").hidden = true; setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 2000); } });
   peer.on("error", (e) => {
@@ -71,6 +72,7 @@ function freezeApp() { frozenHub = true; closeServer(); setTimeout(() => locatio
 let frozenHub = false;
 function closeServer() { closing = true; try { idConn && idConn.close(); } catch (e) {} idConn = null; try { peer && peer.destroy(); } catch (e) {} peer = null; try { wake && wake.release(); } catch (e) {} Object.keys(online).forEach((k) => delete online[k]); setPill(false, "Cerrado"); $("share").hidden = true; render(); }
 function showShare() {
+  if (ROLE === "files") return;
   const url = new URL("index.html", location.href).href;
   $("link").textContent = url; $("qr").textContent = ""; $("qr").appendChild(qrCanvas(url, 220)); $("share").hidden = false;
 }
@@ -137,11 +139,66 @@ function resendSweep() {
   }
 }
 setInterval(resendSweep, RS.tick);
-function authed(conn, u) { conn._m.id = u.id; conn._m.authed = true; const old = online[u.id]; if (old && old !== conn) { try { old.close(); } catch (e) {} } online[u.id] = conn; pulse(); send(conn, { t: "authok", number: u.number, ttlH: cfg.ttlH, vapid: pushKey() }); flushMail(u.id, conn); render(); }
+function authed(conn, u) { conn._m.id = u.id; conn._m.authed = true; const old = online[u.id]; if (old && old !== conn) { try { old.close(); } catch (e) {} } online[u.id] = conn; pulse(); send(conn, { t: "authok", number: u.number, ttlH: cfg.ttlH, vapid: pushKey(), fs: cfg.fs && cfg.fs.on ? cfg.fs.code : "" }); flushMail(u.id, conn); render(); }
+/* ---------- servidor de archivos ---------- */
+const FS_OPS = ["mclips", "mlist", "blist", "bput", "bpub", "bget", "mput", "mdel", "mfeed", "mlike", "mview", "mstat", "clist", "cput", "cdel", "mget", "accdel", "ping"];
+async function fsGate(conn, d, m) {
+  if (!d || typeof d.t !== "string") return false;
+  if (d.t === "ping") { send(conn, { t: "pong" }); return false; }
+  if (d.t === "login") {
+    const tk = d.tk || {};
+    if (!cfg.mhk) { send(conn, { t: "err", code: "nokey" }); return false; }
+    const adm = tk.id === "hub:admin";
+    if (typeof tk.id !== "string" || tk.id.length > 40 || !(tk.e > Date.now()) || !(await verifySig(cfg.mhk, "ft|" + tk.id + "|" + tk.e, tk.s))) { send(conn, { t: "err", code: "auth" }); return false; }
+    m.authed = true; m.id = tk.id; m.adm = adm;
+    if (!adm) { users[tk.id] = Object.assign(users[tk.id] || {}, { id: tk.id, name: clean(tk.name, 30), surname: clean(tk.surname, 30) }); const old = online[tk.id]; if (old && old !== conn) { try { old.close(); } catch (e) {} } online[tk.id] = conn; render(); }
+    send(conn, { t: "authok" }); return false;
+  }
+  if (!m.authed) return false;
+  if (d.t === "imp") { if (m.adm) fsImport(conn, d); return false; }
+  if (m.adm) return false;
+  return FS_OPS.includes(d.t);
+}
+const IMP_PRE = ["blob:", "med:", "cm:"];
+async function fsImport(conn, d) {
+  let ok = 1;
+  try {
+    if (d.k === "kv" && typeof d.key === "string" && IMP_PRE.some((p) => d.key.startsWith(p)) && d.key.length < 160) await KV.set(d.key, d.v);
+    else if (d.k === "meta" && Array.isArray(d.items)) { for (const it of d.items) { if (!it || typeof it.id !== "string" || typeof it.uid !== "string") continue; const i = medMeta.findIndex((y) => y.uid === it.uid && y.id === it.id); if (i >= 0) medMeta[i] = it; else medMeta.push(it); } await KV.set("medmeta", medMeta); paintMed(); }
+    else ok = 0;
+  } catch (e) { ok = 0; }
+  send(conn, { t: "imp", rid: d.rid, list: [ok] });
+}
+let fsMoving = false;
+function fsSt(t) { const e = $("fs-st"); if (e) e.textContent = t; }
+async function fsMove() {
+  if (ROLE === "files" || fsMoving) return; const code = slug($("fs-code").value || ""); if (!code) return fsSt("Escribe el código del servidor de archivos.");
+  if (!peer || !isOpen) return fsSt("Abre primero este servidor.");
+  fsMoving = true; fsSt("Conectando con el servidor de archivos…");
+  try {
+    const k = await hubKey(), c = peer.connect("cuch-f-" + code, { reliable: true }), reqs = {}; let ready = false;
+    await new Promise((res, rej) => {
+      const to = setTimeout(() => rej(new Error("No se pudo conectar. ¿Está abierto archivos.html y pegaste la clave?")), 15000);
+      c.on("open", async () => { const e = Date.now() + 600000; c.send({ t: "login", tk: { id: "hub:admin", e, s: await signText(k.priv, "ft|hub:admin|" + e) } }); });
+      c.on("data", (d) => { if (d && d.t === "authok") { ready = true; clearTimeout(to); res(); } else if (d && d.t === "err") { clearTimeout(to); rej(new Error(d.code === "nokey" ? "Falta pegar la clave del servidor principal en el servidor de archivos." : "El servidor de archivos no aceptó la conexión.")); } else if (d && d.t === "imp" && reqs[d.rid]) { reqs[d.rid](d.list && d.list[0]); delete reqs[d.rid]; } });
+      c.on("error", () => { clearTimeout(to); rej(new Error("No se pudo conectar.")); });
+    });
+    const put = (o) => new Promise((res) => { const r = rid(); reqs[r] = res; setTimeout(() => { if (reqs[r]) { delete reqs[r]; res(0); } }, 40000); c.send(Object.assign({ t: "imp", rid: r }, o)); });
+    const keys = (await KV.keys()).filter((x) => IMP_PRE.some((p) => x.startsWith(p))); let n = 0;
+    for (const key of keys) { const v = await KV.get(key); if (v === null || v === undefined) continue; if (!(await put({ k: "kv", key, v }))) throw new Error("Falló el traslado de un archivo. Vuelve a intentar."); fsSt("Moviendo archivos… " + (++n) + " de " + keys.length); }
+    const items = medMeta.slice(); for (let i = 0; i < items.length; i += 30) if (!(await put({ k: "meta", items: items.slice(i, i + 30) }))) throw new Error("Falló el traslado del índice.");
+    items.forEach((x) => { medDrop(x); }); medMeta = medMeta.filter((y) => !items.includes(y)); KV.set("medmeta", medMeta);
+    for (const key of keys) KV.set(key, null);
+    cfg.fs = { on: true, code }; saveCfg(); try { c.close(); } catch (e) {}
+    Object.values(online).forEach((cn) => send(cn, { t: "fs", code })); paintMed(); render(); fsSt("Listo. " + items.length + " elementos movidos. Los teléfonos usan el servidor de archivos desde ahora.");
+  } catch (e) { fsSt(e.message || "No se pudo mover."); }
+  fsMoving = false;
+}
 async function handle(conn, d) {
   if (!d || typeof d.t !== "string") return;
   const m = conn._m, now = Date.now();
   if (now - m.win > 10000) { m.win = now; m.n = 0; }
+  if (ROLE === "files" && !(await fsGate(conn, d, m))) return;
   if (d.t !== "ack" && ++m.n > 600) { send(conn, { t: "err", code: "rate", id: d.t === "send" && d.env ? d.env.id : undefined }); return; }
   if (d.t === "ping") { send(conn, { t: "pong" }); return; }
   if (d.t === "send" && m.authed) { if (now - (m.sw || 0) > 60000) { m.sw = now; m.sn = 0; } if (++m.sn > 600) { send(conn, { t: "err", code: "rate", id: d.env && d.env.id }); return; } }
@@ -177,6 +234,11 @@ async function handle(conn, d) {
   if (!m.authed) return;
   const me = users[m.id];
   if (!me || me.banned) return;
+  if (d.t === "mticket") {
+    if (!cfg.fs || !cfg.fs.on) { send(conn, { t: "mticket", rid: d.rid, list: [] }); return; }
+    const e = now + 600000, k = await hubKey(), sg = await signText(k.priv, "ft|" + me.id + "|" + e);
+    send(conn, { t: "mticket", rid: d.rid, list: [{ id: me.id, name: me.name, surname: me.surname, e, s: sg }] }); return;
+  }
   if (d.t === "upd") {
     me.name = clean(d.name, 30) || me.name; me.surname = clean(d.surname, 30) || me.surname;
     if (typeof d.avatar === "string" && d.avatar.length < 20000 && (d.avatar === "" || d.avatar.startsWith("data:image/"))) me.avatar = d.avatar;
@@ -203,6 +265,7 @@ async function handle(conn, d) {
   if (d.t === "pubdel") { pubs[m.id] = null; KV.set("pub:" + m.id, null); return; }
   if (d.t === "pubget") { const id = String(d.id || "").slice(0, 40); (async () => { let b = pubs[id]; if (b === undefined) { b = (await KV.get("pub:" + id)) || null; pubs[id] = b; } send(conn, { t: "pubget", rid: d.rid, list: b ? [b] : [] }); })(); return; }
   /* musica y videos publicos: metadatos en un indice, el archivo aparte; el feed no lleva los datos pesados */
+  if (d.t === "mclips") { send(conn, { t: "mclips", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id && x.kind === "clip").map((x) => x.id) }); return; }
   if (d.t === "mlist") { send(conn, { t: "mlist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id && x.kind !== "song").map((x) => x.id) }); return; }
   /* canciones completas: el archivo llega cifrado (el servidor no puede oirlo), en trozos, y se guarda aparte */
   if (d.t === "blist") { const bk = d.kind === "video" ? "video" : "song"; send(conn, { t: "blist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id && x.kind === bk).map((x) => ({ id: x.id, done: !!x.done, pub: !!x.pub })) }); return; }
@@ -487,7 +550,7 @@ setInterval(render, 5000);
 
 /* ---------- inicio ---------- */
 (async function () {
-  await KV.open("cuchicheo-servidor");
+  await KV.open(ROLE === "files" ? "cuchicheo-archivos" : "cuchicheo-servidor");
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   const c = await KV.get("cfg"); if (c) cfg = Object.assign(cfg, c);
   if (!cfg.push) cfg.push = { url: "", token: "", key: "" }; $("pk-url").value = cfg.push.url || ""; $("pk-token").value = cfg.push.token || "";
@@ -497,6 +560,14 @@ setInterval(render, 5000);
   setInterval(() => { const lim = Date.now() - 26 * 3600e3; let ch = false; for (let i = medMeta.length - 1; i >= 0; i--) if (medMeta[i].kind === "story" && medMeta[i].ts < lim) { medDrop(medMeta[i]); medMeta.splice(i, 1); ch = true; } if (ch) KV.set("medmeta", medMeta); }, 600000);
   for (const id of Object.keys(users)) mail[id] = (await KV.get("mail:" + id)) || [];
   cfg.code = slug(CONFIG.SALA); if (window.idPanel) idPanel(); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs); $("maxmedia").value = String(cfg.maxMediaMB || 1500); setInterval(medCap, 3600e3); setTimeout(() => { medCap(); hubKey().then(async (k) => { const e = $("hk"); if (e) e.textContent = "Huella del servidor: " + hex(await crypto.subtle.digest("SHA-256", fromB64(k.pub))).slice(0, 16); }); }, 4000);
+  if (ROLE === "files") {
+    $("fk-key").value = cfg.mhk || ""; $("fk-st").textContent = cfg.mhk ? "Clave guardada." : "Falta la clave: sin ella nadie puede conectarse.";
+    $("fk-save").onclick = () => { const v = $("fk-key").value.trim(); if (v.length < 80 || v.length > 120) { $("fk-st").textContent = "Esa clave no parece válida."; return; } cfg.mhk = v; saveCfg(); $("fk-st").textContent = "Clave guardada."; };
+  } else if ($("fs-code")) {
+    $("fs-code").value = (cfg.fs && cfg.fs.code) || slug(CONFIG.SALA); $("fs-go").onclick = fsMove;
+    hubKey().then((k) => { $("fs-pub").textContent = k.pub; $("fs-copy").onclick = async () => { try { await navigator.clipboard.writeText(k.pub); $("fs-copy").textContent = "Copiada"; setTimeout(() => ($("fs-copy").textContent = "Copiar clave"), 1500); } catch (e) {} }; });
+    if (cfg.fs && cfg.fs.on) fsSt("Activo: la música, los videos y los estados están en el servidor de archivos «" + cfg.fs.code + "».");
+  }
   setPill(false, "Cerrado"); render(); purge(false);
   if (!KV.ok()) showErr("Este navegador no deja guardar datos. No cierres ni recargues la página.");
   if (!ZP_OLD && !Object.keys(users).length) { const p = $("mig-panel"); p.hidden = false; p.append(migrateButton("Traer los datos del servidor anterior", "servidor", () => location.reload(), true)); return; }

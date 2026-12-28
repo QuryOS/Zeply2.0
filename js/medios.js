@@ -124,7 +124,7 @@ function mdReconcileSoon() { clearTimeout(mdRT); mdRT = setTimeout(mdReconcile, 
 async function mdReconcile() {
   if (!S.me || !S.hubOk || mdRB) return; mdRB = true;
   try {
-    const ids = await hubReq({ t: "mlist" }); if (!Array.isArray(ids)) return;
+    const ids = await hubReq({ t: "mclips" }); if (!Array.isArray(ids)) return; /* solo las ventanas rapidas (clips); videos, Muro y estados no se tocan */
     const want = privPublic("media") ? MD.mine.filter((x) => x.kind === "clip") : [];
     ids.filter((id) => !want.some((x) => x.id === id)).forEach((id) => hubSend({ t: "mdel", id }));
     for (const x of want) if (!ids.includes(x.id)) { hubSend({ t: "mput", it: pfPayload(x) }); await new Promise((r) => setTimeout(r, 500)); }
