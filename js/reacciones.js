@@ -76,7 +76,7 @@ function pinBar(cid) {
 }
 
 function msgMenu(m, cid, bb) {
-  if (m.k === "sys" || m.k === "call") return;
+  if (m.k === "sys" || m.k === "call" || m.k === "relq") return;
   const r = bb ? bb.getBoundingClientRect() : { left: 20, top: innerHeight / 2, width: 200, height: 40 };
   const ch = S.chats[cid], pinned = !!(ch && ch.pinMsg && ch.pinMsg.id === m.id);
   const canCopy = (m.k === "text" && !m.tmp && m.text) || m.k === "loc", canFwd = !m.tmp && ["text", "img", "file", "voice", "video", "loc", "sticker"].includes(m.k);
@@ -87,6 +87,7 @@ function msgMenu(m, cid, bb) {
     m.k === "sticker" && !m.tmp ? act("sticker", "Guardar sticker", () => stkSaveFrom(m)) : null,
     m.tmp ? null : act("pin", pinned ? "Quitar fijado" : "Fijar", () => pinMsg(cid, m)));
   const stuck = m.mine && !m.tmp && (m.st === "fail" || (m.st === "wait" && Date.now() - m.ts > 120000 && !S.outbox.some((x) => x.mid === m.id)));
+  if (stuck) toast(whyText(m));
   const bottom = h("div", { class: "mbot" }, stuck ? act("redo", "Enviar de nuevo", () => resendFailed(cid, m)) : null, act("reply", "Responder", () => setReply(m, cid)), canFwd ? act("fwd", "Reenviar", async () => { if (m.ref && !m.data && !(await cmFetch(m, cid))) return toast("Primero descarga el archivo."); fwdPick(m); }) : null);
   const mine = (m.re || {})[S.me.id];
   const bar = h("div", { class: "rxbar" }, Object.keys(RX).map((k, i) => h("button", { class: "rxpick" + (mine === k ? " on" : ""), type: "button", "aria-label": RX[k].n, title: RX[k].n, style: "animation-delay:" + (0.05 + i * 0.045) + "s", onclick: () => { close(); rxSet(cid, m, k); } }, rxIcon(k, true))));
@@ -102,8 +103,22 @@ function msgMenu(m, cid, bb) {
 }
 
 /* mensaje que se quedo en el reloj o fallo: se vuelve a mandar como nuevo y se quita el viejo */
-async function resendFailed(cid, m) {
+/* reintento automatico: un mensaje reciente que quedo en rojo se vuelve a mandar solo (hasta 3 veces); los viejos quedan en rojo para decidir a mano */
+const whyText = (m) => ({ bad: "El servidor rechazó este mensaje.", ttl: "No llegó al servidor a tiempo.", exp: "El servidor lo descartó sin entregarlo." })[m.why] || "Se perdió antes de salir de tu teléfono.";
+let arBusy = false;
+async function autoRetry() {
+  if (arBusy || !S.me || !S.hubOk) return; arBusy = true;
+  try {
+    for (const cid of Object.keys(S.chats)) for (const m of getMsgs(cid).slice()) {
+      if (!m.mine || m.tmp || (m.ar || 0) >= 3 || Date.now() - m.ts > 1800000 || ["sys", "call", "relq", "lv"].includes(m.k)) continue;
+      const stuck = m.st === "fail" || (m.st === "wait" && Date.now() - m.ts > 120000 && !S.outbox.some((x) => x.mid === m.id));
+      if (!stuck) continue;
+      m.ar = (m.ar || 0) + 1; await resendFailed(cid, m, true);
+    }
+  } catch (e) {} arBusy = false;
+}
+async function resendFailed(cid, m, quiet) {
   const p = Object.assign({}, m); ["id", "mine", "from", "ts", "to", "rc", "st", "rp", "re"].forEach((k) => delete p[k]);
   msgsCache[cid] = getMsgs(cid).filter((x) => x.id !== m.id); persist.msgs(cid); S.outbox = S.outbox.filter((x) => x.mid !== m.id); persist.outbox();
-  await sendMessage(cid, p); toast("Enviando de nuevo.");
+  await sendMessage(cid, p); if (!quiet) toast("Enviando de nuevo.");
 }

@@ -42,6 +42,8 @@ function previewOf(m) {
   if (m.k === "video") return who + "Video";
   if (m.k === "loc") return who + "Ubicación";
   if (m.k === "share") return who + "Publicación compartida";
+  if (m.k === "letter") return who + "Carta de amor";
+  if (m.k === "relq") return "Propuesta de relación";
   if (m.k === "img") return who + "Foto" + (m.text ? " " + m.text : ""); if (m.k === "file") return who + (m.name || "Archivo"); if (m.k === "call") return m.text; if (m.k === "sticker") return who + "Sticker"; if (m.k === "voice") return who + "Mensaje de voz (" + Voice.fmt(m.dur || 0) + ")"; if (m.k === "sys") return m.text; return who + m.text;
 }
 function pushMsg(cid, m) {
@@ -87,7 +89,7 @@ async function sendMessage(cid, payload) {
   if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); stSendActiveTo(c.id); pfSendAllTo(c.id); mdSendAllTo(c.id); } }
   refreshUI(); return rec;
 }
-const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", avatarHd: S.me.avatarHd || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "", work: S.me.work || "", school: S.me.school || "", fx: S.me.fxOn !== false, fxs: S.me.fxStyle || "rosa", shop: S.me.shop && S.me.shop.on !== false && S.me.shop.n ? { n: S.me.shop.n, d: S.me.shop.d || "" } : null, share: S.me.shareOk !== false, song: S.me.song || null });
+const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", avatarHd: S.me.avatarHd || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "", work: S.me.work || "", school: S.me.school || "", fx: S.me.fxOn !== false, fxs: S.me.fxStyle || "rosa", shop: S.me.shop && S.me.shop.on !== false && S.me.shop.n ? { n: S.me.shop.n, d: S.me.shop.d || "" } : null, share: S.me.shareOk !== false, song: S.me.song || null, rel: typeof relPayload === "function" ? relPayload() : null });
 
 /* ---------- avisos con la app cerrada (Web Push vacio, el contenido viaja por el servidor) ---------- */
 const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -111,10 +113,10 @@ async function flush() {
   if (flushing) { flushAgain = true; return; } flushing = true;
   try { do { flushAgain = false; await flushOnce(); } while (flushAgain); } finally { flushing = false; }
 }
-function failOut(it) { const m = getMsgs(it.cid).find((x) => x.id === it.mid); if (m && m.st !== "sent") { m.st = "fail"; persist.msgs(it.cid); } }
+function failOut(it, why) { const m = getMsgs(it.cid).find((x) => x.id === it.mid); if (m && m.st !== "sent") { m.st = "fail"; m.why = why || "ttl"; persist.msgs(it.cid); } }
 async function flushOnce() {
   const now = Date.now();
-  for (const it of S.outbox.slice()) if (now - it.at > TTL()) { if (it.isMsg) failOut(it); S.outbox = S.outbox.filter((x) => x !== it); }
+  for (const it of S.outbox.slice()) if (now - it.at > TTL()) { if (it.isMsg) failOut(it, "ttl"); S.outbox = S.outbox.filter((x) => x !== it); }
   if (!S.outbox.length) { persist.outbox(); return; }
   if (S.hubOk) {
     for (const it of S.outbox) { const big = it.env && it.env.ct && it.env.ct.length > 20000, wait = big ? 60000 : Math.min(60000, 12000 * (1 + (it.tries || 0))); if (!it.sentAt || now - it.sentAt > wait) { it.sentAt = now; it.tries = (it.tries || 0) + 1; hubSend({ t: "send", env: it.env }); } }
@@ -181,12 +183,12 @@ async function onDirectData(c, d) {
 const FS_OPS = new Set(["fput", "fget", "fdel", "mclips", "mlist", "blist", "bput", "bpub", "bget", "mput", "mdel", "mfeed", "mlike", "mview", "mstat", "clist", "cput", "cdel", "mget"]);
 const toFs = (o) => !!S.fsCode && FS_OPS.has(o.t) && !(o.w && (o.t === "clist" || o.t === "cput" || o.t === "cdel"));
 function hubSend(o) { try { if (toFs(o)) { S.fs && S.fs.open && S.fsOk && S.fs.send(o); return; } S.hub && S.hub.open && S.hub.send(o); } catch (e) {} }
-function fsSet(code) { code = typeof code === "string" ? code : ""; if (code === S.fsCode) return; S.fsCode = code; if (S.fs) { try { S.fs.close(); } catch (e) {} S.fs = null; S.fsOk = false; S.fsBusy = false; } if (code) connectFs(); }
+function fsSet(code, ws) { code = typeof code === "string" ? code : ""; ws = typeof ws === "string" && wsHostOk(ws) ? ws : ""; if (code === S.fsCode && ws === (S.fsWs || "")) return; S.fsCode = code; S.fsWs = ws; if (S.fs) { try { S.fs.close(); } catch (e) {} S.fs = null; S.fsOk = false; S.fsBusy = false; } if (code) connectFs(); }
 async function connectFs() {
-  if (!S.fsCode || S.fsOk || S.fsBusy || !S.hubOk || !S.peer || !S.peerOpen) return; S.fsBusy = true;
+  if (!S.fsCode || S.fsOk || S.fsBusy || !S.hubOk || (!wsUsable(S.fsWs) && (!S.peer || !S.peerOpen))) return; S.fsBusy = true;
   const tk = await hubReq({ t: "mticket" });
   if (!Array.isArray(tk) || !tk[0]) { S.fsBusy = false; return; }
-  const c = S.fs = S.peer.connect("cuch-f-" + S.fsCode, { reliable: true }), down = () => { if (S.fs !== c) return; clearTimeout(c._t); try { c.close(); } catch (e) {} S.fs = null; S.fsOk = false; S.fsBusy = false; };
+  const c = S.fs = netLink("cuch-f-" + S.fsCode, S.fsWs), down = () => { if (S.fs !== c) return; clearTimeout(c._t); try { c.close(); } catch (e) {} S.fs = null; S.fsOk = false; S.fsBusy = false; };
   c._t = setTimeout(() => { if (!S.fsOk) down(); }, 12000);
   c.on("open", () => c.send({ t: "login", tk: tk[0] }));
   c.on("data", (d) => { if (!d || S.fs !== c) return; if (d.t === "authok") { clearTimeout(c._t); S.fsOk = true; S.fsBusy = false; refreshUI(); } else if (d.t === "err") down(); else if (d.t !== "pong" && S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } });
@@ -205,9 +207,9 @@ async function hubReq(o) {
 function freezeApp() { S.frozen = true; try { S.peer && S.peer.destroy(); } catch (e) {} S.peer = null; S.hub = null; S.hubOk = false; clearTimeout(S.hubRetry); setTimeout(() => location.reload(), 120000); }
 function connectHub() {
   if (S.frozen) return;
-  if (S.hubBusy || S.hubOk || !S.peer || !S.peerOpen || !S.room) return;
+  if (S.hubBusy || S.hubOk || !S.room || (!wsUsable(CONFIG.WS) && (!S.peer || !S.peerOpen))) return;
   S.hubBusy = true;
-  const c = S.hub = S.peer.connect("cuch-h-" + S.room, { reliable: true });
+  const c = S.hub = netLink("cuch-h-" + S.room, CONFIG.WS);
   const timer = setTimeout(() => { if (!S.hubOk) hubDown(c); }, 12000);
   c._timer = timer;
   c.on("open", () => { c._cn = rid() + rid(); c.send({ t: "login", id: S.me.id, cn: c._cn }); });
@@ -242,23 +244,24 @@ async function hubData(c, d) {
     case "authok":
       clearTimeout(c._timer); S.hubOk = true; S.hubBusy = false; S.lastPong = Date.now(); if (d.ttlH) S.ttlH = d.ttlH;
       if (d.number && S.me.number !== d.number) { S.me.number = d.number; persist.me(); }
-      if (d.vapid) S.vapid = d.vapid; else S.vapid = ""; fsSet(d.fs || "");
+      if (d.vapid) S.vapid = d.vapid; else S.vapid = ""; fsSet(d.fs || "", d.fsw || "");
       hubSend({ t: "vis", hide: S.me.showOnline === false }); hubSend({ t: "away", v: document.hidden ? 1 : 0 }); pushMutes(); identityRepair().then(() => { presPoll(); pubInit(); });
       syncPush(false); refreshUI(); flush(); break;
     case "msg": { const ok = await enqueueEnv(d.env, "hub"); if (ok) hubSend({ t: "ack", ids: [d.env.id] }); break; }
     case "sent": onSent(d.id); break;
-    case "fs": fsSet(d.code); break;
+    case "fs": fsSet(d.code, d.ws); break;
     case "mticket": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
     case "results": case "users": case "presence": case "pubget": case "mlist": case "mclips": case "mfeed": case "mget": case "seen": case "blist": case "bput": case "bget": case "mstat": case "clist": case "pstat": case "rstat": case "rvstat": case "accdel": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
-    case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
+    case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; m.why = "exp"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
     case "pong": S.lastPong = Date.now(); break;
-    case "err": if (d.id && (d.code === "bad" || d.code === "rate")) { const it = S.outbox.find((x) => x.env && x.env.id === d.id); if (it) { if (d.code === "bad") { if (it.isMsg) failOut(it); S.outbox = S.outbox.filter((x) => x !== it); persist.outbox(); refreshUI(); } else it.sentAt = Date.now() + 20000; } } else if (d.code === "rate") { S.outbox.forEach((it) => { it.sentAt = Math.max(it.sentAt || 0, Date.now() + 8000); }); } if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;
+    case "err": if (d.id && (d.code === "bad" || d.code === "rate")) { const it = S.outbox.find((x) => x.env && x.env.id === d.id); if (it) { if (d.code === "bad") { if (it.isMsg) failOut(it, "bad"); S.outbox = S.outbox.filter((x) => x !== it); persist.outbox(); refreshUI(); } else it.sentAt = Date.now() + 20000; } } else if (d.code === "rate") { S.outbox.forEach((it) => { it.sentAt = Math.max(it.sentAt || 0, Date.now() + 8000); }); } if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;
   }
 }
 setInterval(() => {
   if (S.hubOk) { hubSend({ t: "ping" }); if (Date.now() - S.lastPong > 70000) hubDown(S.hub); }
   else if (S.me) connectHub();
   if (S.me) flush();
+  S.arT = (S.arT || 0) + 1; if (S.arT % 3 === 0 && typeof autoRetry === "function") autoRetry();
 }, 10000);
 /* al volver a la app o recuperar internet se reconecta al instante */
 function wake() { if (!S.me) return; if (S.peer && !S.peerOpen) { try { S.peer.reconnect(); } catch (e) {} } if (!S.hubOk) { S.hubBusy = false; connectHub(); } else hubSend({ t: "ping" }); flush(); }
@@ -319,16 +322,17 @@ async function applyPayload(env, c, p) {
     for (const m of getMsgs(rc)) if (m.mine && m.tmp && m.id === p.id && !m.opened) { m.opened = 1; ch = true; }
     if (ch) { persist.msgs(rc); refreshUI(); } return;
   }
-  if (p.k === "text" || p.k === "img" || p.k === "file" || p.k === "voice" || p.k === "video" || p.k === "loc" || p.k === "share" || p.k === "sticker") {
+  if (p.k === "text" || p.k === "img" || p.k === "file" || p.k === "voice" || p.k === "video" || p.k === "loc" || p.k === "share" || p.k === "sticker" || p.k === "letter") {
     if (p.k === "share" && !clean(p.text, 1000)) return;
     if (p.k === "loc" && !locOk(+p.lat, +p.lon)) return;
     let stk = null; if (p.k === "sticker") { stk = stkClean(p); if (!stk) return; }
+    let lt = null; if (p.k === "letter") { lt = lvClean(p); if (!lt || cid[0] !== "u" || !S.me.rel || S.me.rel.id !== env.from) return; }
     const cref = CM_KINDS.includes(p.k) && !p.tmp ? cmRefOk(p.ref) : null; if (cref && p.data) return;
     if (p.k === "video" && !cref && (typeof p.data !== "string" || p.data.length > 1700000 || !/^video\/(webm|mp4)$/.test(p.mime) || (p.poster && (typeof p.poster !== "string" || p.poster.length > 60000)))) return;
     if (p.k === "voice" && (typeof p.data !== "string" || p.data.length > 1500000)) return;
     if (env.g && !S.groups[env.g]) return;
     const ch = ensureChat(cid); if (ch.arch && !ch.mute) { ch.arch = false; persist.chats(); }
-    const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: cref ? "" : p.data, ref: cref || undefined, th: cref && p.k === "img" ? cmThOk(p.th) : undefined, w: p.w, h: p.h, dur: p.k === "voice" || p.k === "video" ? Math.min(+p.dur || 0, 600) : undefined, wave: p.k === "voice" && Array.isArray(p.wave) ? p.wave.slice(0, 60).map((x) => Math.max(0, Math.min(100, +x || 0))) : undefined, via: p.k === "share" ? clean(p.via, 60) : undefined, gid: p.k === "share" && typeof p.gid === "string" && p.gid.length < 64 ? p.gid : undefined, gname: p.k === "share" && p.gid ? clean(p.gname, 40) : undefined, rp: validRp(p.rp), lat: p.k === "loc" ? +p.lat : undefined, lon: p.k === "loc" ? +p.lon : undefined, rs: 0, snd: stk ? stk.snd : undefined, aud: stk ? stk.aud : undefined, shape: stk ? stk.shape : undefined, border: stk ? stk.border : undefined, spk: stk ? stk.spk : undefined, poster: stk ? stk.poster : p.k === "video" ? p.poster || "" : undefined, tmp: ["text", "img", "voice", "video"].includes(p.k) && p.tmp ? 1 : 0 });
+    const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: cref ? "" : p.data, ref: cref || undefined, th: cref && p.k === "img" ? cmThOk(p.th) : undefined, w: p.w, h: p.h, dur: p.k === "voice" || p.k === "video" ? Math.min(+p.dur || 0, 600) : undefined, wave: p.k === "voice" && Array.isArray(p.wave) ? p.wave.slice(0, 60).map((x) => Math.max(0, Math.min(100, +x || 0))) : undefined, via: p.k === "share" ? clean(p.via, 60) : undefined, gid: p.k === "share" && typeof p.gid === "string" && p.gid.length < 64 ? p.gid : undefined, gname: p.k === "share" && p.gid ? clean(p.gname, 40) : undefined, rp: validRp(p.rp), paper: lt ? lt.paper : undefined, strokes: lt ? lt.strokes : undefined, lat: p.k === "loc" ? +p.lat : undefined, lon: p.k === "loc" ? +p.lon : undefined, rs: 0, snd: stk ? stk.snd : undefined, aud: stk ? stk.aud : undefined, shape: stk ? stk.shape : undefined, border: stk ? stk.border : undefined, spk: stk ? stk.spk : undefined, poster: stk ? stk.poster : p.k === "video" ? p.poster || "" : undefined, tmp: ["text", "img", "voice", "video"].includes(p.k) && p.tmp ? 1 : 0 });
     if (!isNew) return;
     { const c0 = cid[0] === "u" ? S.contacts[env.from] : null; if (c0 && !c0.stSent) { c0.stSent = true; persist.contacts(); stSendActiveTo(c0.id); } }
     if (cref) cmAuto(cid, getMsgs(cid).find((x) => x.id === env.id));
@@ -342,6 +346,8 @@ async function applyPayload(env, c, p) {
     for (const m of getMsgs(rc)) if (m.mine && (p.ids || []).includes(m.id)) { if (m.rc[env.from] !== "r") { m.rc[env.from] = lvl; ch = true; } }
     if (ch) { persist.msgs(rc); refreshUI(); } return;
   }
+  if (p.k === "rel") { await relHandle(env, c, p); return; }
+  if (p.k === "lv") { lvHandle(env, c, p); return; }
   if (p.k === "typing") { S.typing[cid] = { who: env.from, until: Date.now() + 5000 }; refreshHeader(); setTimeout(refreshHeader, 5200); return; }
   if (p.k === "prof") { applyProf(env.from, p); return; }
   if (p.k === "ginv") {
@@ -374,6 +380,7 @@ function applyProf(uid, p) {
   const c = S.contacts[uid]; if (!c) return;
   Object.assign(c, { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 400000 ? p.cover || "" : "", avatarHd: String(p.avatarHd || "").length < 300000 ? p.avatarHd || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), work: clean(p.work, 60), school: clean(p.school, 60), bio: clean(p.bio, 300), fx: p.fx !== false, fxs: fxStyleOf(p.fxs), shop: validShop(p.shop), shareOk: p.share !== false, song: validSong(p.song) });
   if (String(p.avatar || "").length < 20000) c.avatar = p.avatar || "";
+  if (typeof relCheck === "function") relCheck(c, p.rel);
   persist.contacts(); refreshUI(); if (S.view === "profile" && S.param && S.param.id === uid) renderProfile(S.param);
 }
 function retryParked() { const list = S.parked.splice(0); list.forEach((e) => enqueueEnv(e, "hub").then((ok) => { if (ok) hubSend({ t: "ack", ids: [e.id] }); })); }
